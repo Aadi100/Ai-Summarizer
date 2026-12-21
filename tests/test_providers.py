@@ -4,34 +4,51 @@ from app import llm as L
 from app.summarize import Summarizer
 
 
-def test_gemini_request_shape(monkeypatch):
+def test_deepseek_request_shape_and_cost(monkeypatch):
     seen = {}
 
     def fake_post(url, body, headers, timeout, tries=4):
         seen.update(url=url, body=body, headers=headers)
-        return {"candidates": [{"content": {"parts": [{"text": "{\"items\": []}"}]}}],
-                "usageMetadata": {"promptTokenCount": 1000, "candidatesTokenCount": 200}}
+        return {"model": "deepseek-flash", "choices": [{"message": {"content": "{\"items\": []}"}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 1000, "completion_tokens": 200, "prompt_cache_hit_tokens": 400}}
     monkeypatch.setattr(L, "_post", fake_post)
-    r = L.Gemini("gemini-2.5-flash-lite", "KEY").complete("sys", "hi", json_mode=True, max_tokens=50)
-    assert seen["url"].endswith("/models/gemini-2.5-flash-lite:generateContent")
-    assert seen["headers"] == {"x-goog-api-key": "KEY"} and "KEY" not in seen["url"]
-    assert seen["body"]["generationConfig"]["responseMimeType"] == "application/json"
-    assert seen["body"]["generationConfig"]["thinkingConfig"] == {"thinkingBudget": 0}
-    assert r.tokens_in == 1000 and abs(r.cost - (1000 * 0.10 + 200 * 0.40) / 1e6) < 1e-12
+    monkeypatch.setattr(L, "is_peak", lambda t=None: False)
+    r = L.DeepSeek("", "KEY", thinking=False).complete("sys", "hi", json_mode=True, max_tokens=50)
+    assert seen["url"] == "https://api.deepseek.com/chat/completions"
+    assert seen["headers"] == {"Authorization": "Bearer KEY"}
+    b = seen["body"]
+    assert b["model"] == "deepseek-flash" and b["max_tokens"] == 50 and b["thinking"] == {"type": "disabled"}
+    assert b["response_format"] == {"type": "json_object"} and "json" in b["messages"][1]["content"].lower()
+    assert r.tokens_in == 1000 and r.cached_in == 400
+    assert abs(r.cost - (400 * 0.003 + 600 * 0.15 + 200 * 0.60) / 1e6) < 1e-12
+    peak = L.Result("x", 1000, 200, "deepseek-flash", 400, peak=True)
+    assert abs(peak.cost - 2 * r.cost) < 1e-12
 
 
-def test_openai_compatible_request_shape(monkeypatch):
-    seen = {}
+def test_deepseek_errors_are_plain(monkeypatch):
+    import pytest
 
     def fake_post(url, body, headers, timeout, tries=4):
-        seen.update(url=url, body=body, headers=headers)
-        return {"choices": [{"message": {"content": "ok"}}], "usage": {"prompt_tokens": 5, "completion_tokens": 1}}
+        raise L.LLMError("AI provider error 402: Insufficient Balance")
     monkeypatch.setattr(L, "_post", fake_post)
-    L.OpenAICompat("deepseek-chat", "K", "https://api.deepseek.com/v1").complete("s", "p", json_mode=True)
-    assert seen["url"] == "https://api.deepseek.com/v1/chat/completions"
-    assert seen["body"]["max_tokens"] and seen["body"]["response_format"] == {"type": "json_object"}
-    L.OpenAICompat("gpt-4.1-nano", "K", "https://api.openai.com/v1").complete("s", "p")
-    assert "max_completion_tokens" in seen["body"]
+    with pytest.raises(L.LLMError, match="no balance"):
+        L.DeepSeek("deepseek-flash", "K", thinking=False).complete("s", "p")
+    with pytest.raises(L.LLMError, match="DEEPSEEK_API_KEY"):
+        L.DeepSeek("deepseek-flash", "")
+
+
+def test_only_deepseek_is_offered(settings, monkeypatch):
+    import pytest
+    monkeypatch.setattr(settings, "llm_provider", "auto")
+    monkeypatch.setattr(settings, "deepseek_key", "")
+    with pytest.raises(L.LLMError, match="DEEPSEEK_API_KEY"):
+        L.make_llm(settings)
+    monkeypatch.setattr(settings, "deepseek_key", "K")
+    assert isinstance(L.make_llm(settings), L.DeepSeek)
+    monkeypatch.setattr(settings, "llm_provider", "gemini")
+    with pytest.raises(L.LLMError):
+        L.make_llm(settings)
+    assert not hasattr(L, "Gemini") and not hasattr(L, "OpenAICompat") and not hasattr(L, "Anthropic")
 
 
 def test_bad_json_is_retried_once():
@@ -59,12 +76,12 @@ def test_chat_uses_search_for_long_files():
 def test_dotenv(tmp_path, monkeypatch):
     from app.config import load_dotenv
     p = tmp_path / ".env"
-    p.write_text("# c\nRSUM_TEST_X=hello   # a note\nRSUM_TEST_Y=\nGEMINI_API_KEY_TEST='q # kept'\n")
+    p.write_text("# c\nRSUM_TEST_X=hello   # a note\nRSUM_TEST_Y=\nDEEPSEEK_API_KEY_TEST='q # kept'\n")
     monkeypatch.delenv("RSUM_TEST_X", raising=False)
     monkeypatch.setenv("RSUM_ENV_FILE", str(p))
     load_dotenv()
     import os
     assert os.environ["RSUM_TEST_X"] == "hello" and "RSUM_TEST_Y" not in os.environ
-    assert os.environ["GEMINI_API_KEY_TEST"] == "q # kept"
+    assert os.environ["DEEPSEEK_API_KEY_TEST"] == "q # kept"
     monkeypatch.delenv("RSUM_TEST_X")
-    monkeypatch.delenv("GEMINI_API_KEY_TEST")
+    monkeypatch.delenv("DEEPSEEK_API_KEY_TEST")

@@ -1,5 +1,16 @@
 # Results
 
+## Round 7 (21 Dec 2026), v0.7.0: DeepSeek only
+- **DeepSeek is now the only AI.** Gemini, OpenAI and Claude support was removed. Notes, quizzes, flashcards,
+  mind maps and chat all go to `deepseek-flash` with thinking off; `deepseek-v4-pro` can be set for the Max plan.
+  Put `DEEPSEEK_API_KEY` in `.env`.
+- **Cost:** about $0.004 to $0.008 for an hour-long lecture's notes, double in DeepSeek's weekday busy hours.
+  The admin cost figure counts DeepSeek's cache discount and its busy-hour price. The daily spending cap works as before.
+- **Transcription stays on your server** (Whisper, free). DeepSeek can't take audio, so the optional Gemini
+  transcription for Urdu was removed; Urdu uses the medium Whisper model.
+- Clear messages when the key is wrong (401) or the DeepSeek balance is empty (402).
+- 32 tests pass (Gemini tests replaced by DeepSeek ones). Not run against the real DeepSeek API: that needs your key.
+
 ## Round 6 (21 Dec 2026), v0.6.0: ten interface languages
 - **Interface in 10 languages:** English, اردو, हिन्दी, বাংলা, العربية, Español, Français, Português,
   Bahasa Indonesia and Türkçe. A language menu sits on the landing page, the shared page and the sidebar;

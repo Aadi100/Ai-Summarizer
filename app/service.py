@@ -14,7 +14,7 @@ from typing import BinaryIO
 from . import export as ex
 from . import ingest
 from .accounts import Accounts, LimitError
-from .asr import ASRError, GeminiASR, make_asr
+from .asr import ASRError, make_asr
 from .config import Settings
 from .db import APP_SCHEMA, DB, dumps, now
 from .jobs import JobQueue
@@ -186,21 +186,12 @@ class Service:
                 raise ASRError("Speech to text isn't set up on the server")
             progress(0.01, "Preparing audio")
             asr = self.asr
-            if f["source_lang"] == "ur" and self.s.asr_urdu_cloud and self.s.gemini_key and asr.name != "mock":
-                asr = GeminiASR(self.s)
-            if asr.name == "gemini":
-                self._check_budget()
-                audio = ingest.to_opus(path, self.s.data_dir / "media" / f"{f['id']}.ogg", self.s.ffmpeg_timeout)
-            else:
-                audio = ingest.to_wav16k(path, self.s.data_dir / "media" / f"{f['id']}.wav", self.s.ffmpeg_timeout)
+            audio = ingest.to_wav16k(path, self.s.data_dir / "media" / f"{f['id']}.wav", self.s.ffmpeg_timeout)
             try:
                 res = asr.transcribe(audio, f["source_lang"], f["duration"] or 0, progress)
             finally:
                 audio.unlink(missing_ok=True)
             segs, lang, engine = res["segments"], res["language"], res["engine"]
-            if asr.name == "gemini":
-                # audio input about 32 tokens a second at $0.30 per million, plus the text it writes back
-                asr_cost = (f["duration"] or 0) * 32 * 0.30 / 1e6 + (res.get("tokens") or 0) * 0.40 / 1e6
             if not segs:
                 raise ingest.IngestError("No speech was found in this recording.")
             self.acc.charge(user["id"], TOOL, "media_minutes", round((f["duration"] or 0) / 60, 1))

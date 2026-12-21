@@ -25,8 +25,8 @@ class DemoASR:
         return {"language": "en", "segments": segs, "engine": "whisper-small"}
 
 class DemoLLM(LLM):
-    name = "gemini"
-    def __init__(self): super().__init__("gemini-2.5-flash-lite")
+    name = "deepseek"
+    def __init__(self): super().__init__("deepseek-flash")
     def complete(self, system, prompt, json_mode=False, max_tokens=4096, temperature=0.3):
         import re
         fmt = re.search(r"FORMAT: (\w+)", system).group(1)

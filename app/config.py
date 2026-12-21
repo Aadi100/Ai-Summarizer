@@ -45,22 +45,19 @@ class Settings:
     public_url: str = field(default_factory=lambda: _env("PUBLIC_URL", "http://localhost:8010"))
 
     # AI providers. "auto" picks the first one that has a key; tests force "mock".
-    llm_provider: str = field(default_factory=lambda: _env("LLM_PROVIDER", "auto"))  # gemini|openai|anthropic|mock
+    llm_provider: str = field(default_factory=lambda: _env("LLM_PROVIDER", "auto"))  # deepseek|mock (auto = deepseek when a key is set)
     llm_model: str = field(default_factory=lambda: _env("LLM_MODEL", ""))
-    llm_model_pro: str = field(default_factory=lambda: _env("LLM_MODEL_PRO", ""))   # optional better model for paid plans
-    gemini_key: str = field(default_factory=lambda: os.environ.get("GEMINI_API_KEY", ""))
-    openai_key: str = field(default_factory=lambda: os.environ.get("OPENAI_API_KEY", ""))
-    openai_base_url: str = field(default_factory=lambda: os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"))
-    anthropic_key: str = field(default_factory=lambda: os.environ.get("ANTHROPIC_API_KEY", ""))
+    llm_model_pro: str = field(default_factory=lambda: _env("LLM_MODEL_PRO", ""))   # e.g. deepseek-v4-pro for the Max plan
+    deepseek_key: str = field(default_factory=lambda: os.environ.get("DEEPSEEK_API_KEY", ""))
+    deepseek_base_url: str = field(default_factory=lambda: _env("DEEPSEEK_BASE_URL", "https://api.deepseek.com"))
     llm_timeout: float = field(default_factory=lambda: float(_env("LLM_TIMEOUT", "120")))
 
-    asr_provider: str = field(default_factory=lambda: _env("ASR_PROVIDER", "auto"))  # whisper|gemini|mock|none
+    asr_provider: str = field(default_factory=lambda: _env("ASR_PROVIDER", "auto"))  # whisper|mock|none (runs on your server)
     asr_model: str = field(default_factory=lambda: _env("ASR_MODEL", "small"))
     asr_model_urdu: str = field(default_factory=lambda: _env("ASR_MODEL_URDU", "medium"))
     asr_threads: int = field(default_factory=lambda: int(_env("ASR_THREADS", "0")))  # 0 = all cores
     asr_batch: int = field(default_factory=lambda: int(_env("ASR_BATCH", "8")))      # 0 = no batching (less RAM)
     asr_beam: int = field(default_factory=lambda: int(_env("ASR_BEAM", "1")))
-    asr_urdu_cloud: bool = field(default_factory=lambda: _env("ASR_URDU_CLOUD", "0") == "1")
 
     daily_ai_budget: float = field(default_factory=lambda: float(_env("DAILY_AI_BUDGET", "0")))  # USD, 0 = no cap
     signups_per_ip_day: int = field(default_factory=lambda: int(_env("SIGNUPS_PER_IP_DAY", "5")))

@@ -1,9 +1,9 @@
 # Radixyn Notes: setup on your server
 
-Your server (12 GB RAM, no GPU) is enough. Transcription runs on the CPU; the writing of notes uses a
-cheap AI API (Gemini Flash-Lite, model `gemini-flash-lite-latest`, by default: about $0.005 to $0.008 for an
-hour-long lecture's notes). If your `.env` still says `RSUM_LLM_MODEL=gemini-2.5-flash-lite`, delete that line:
-Google no longer offers that model to new users. The app also moves to the next model by itself if one is retired.
+Your server (12 GB RAM, no GPU) is enough. Transcription runs on the CPU for free; the notes, quizzes and chat
+answers are written by **DeepSeek**, the only AI the app uses (model `deepseek-flash`: about $0.004 to $0.008
+for an hour-long lecture's notes). DeepSeek charges double on weekdays 06:00-09:00 and 11:00-15:00 Pakistan
+time (01:00-04:00 and 06:00-10:00 UTC), so the cost shown in the admin page is higher in those hours.
 
 PDFs in Hindi and Bengali need the `uharfbuzz` package (in requirements.txt) so letters join correctly.
 
@@ -26,9 +26,9 @@ python -m pytest -q tests 2>/dev/null || (pip install -r requirements-dev.txt &&
 
 ## 2. Settings in `.env`
 
-- `GEMINI_API_KEY`: make one free at Google AI Studio (aistudio.google.com > Get API key). Turn on billing
-  in Google Cloud to lift the free-tier limits; free-tier requests may be used by Google to improve its
-  products, so switch to paid before real users upload private lectures.
+- `DEEPSEEK_API_KEY`: make one at platform.deepseek.com (API keys), and top up a small balance there
+  ($2 lasts hundreds of lectures). Put it only in `.env` on the server, never in chat or in git.
+  `RSUM_LLM_MODEL_PRO=deepseek-v4-pro` gives Max-plan users better writing at about 3 times the price.
 - `RADIXYN_SECRET`: a long random string. Make one with
   `python3 -c "import secrets;print(secrets.token_hex(32))"`.
 - `RADIXYN_ACCOUNTS_DB=/srv/radixyn/accounts.db`: put the **same** value and the same secret in the slide
@@ -84,12 +84,9 @@ about 5 GB. If RAM is tight next to the other tools, set `RSUM_ASR_BATCH=0` (abo
 half the speed).
 
 **Urdu quality.** Whisper small gets about half the words of Urdu speech wrong; medium is better and
-large-v3 much better but slow on CPU (from the Urdu benchmark paper arXiv 2409.11252). Two ways to get good
-Urdu:
-1. Keep medium (default for files marked Urdu), or set `RSUM_ASR_MODEL_URDU=large-v3-turbo` if your CPU
-   is fast enough (check with bench.py).
-2. Set `RSUM_ASR_URDU_CLOUD=1`: Urdu audio goes to Gemini instead, which costs about $0.01 to $0.04 an
-   hour of audio and is fast. Files up to about 2 hours.
+large-v3 much better but slow on CPU (from the Urdu benchmark paper arXiv 2409.11252). For better Urdu,
+keep medium (default for files marked Urdu), or set `RSUM_ASR_MODEL_URDU=large-v3-turbo` if your CPU is fast
+enough (check with bench.py). DeepSeek has no audio input, so there's no cloud option for transcription.
 
 ## 5. Payments
 

@@ -7,32 +7,6 @@ from fastapi.testclient import TestClient
 from conftest import drain
 
 
-def test_gemini_asr_splits_long_audio(settings, tmp_path, monkeypatch):
-    from app import llm as L
-    from app.asr import GeminiASR
-    from app.ingest import to_opus
-    src = tmp_path / "long.mp3"
-    subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=f=200:duration=1300",
-                    "-ac", "1", str(src)], check=True)
-    opus = to_opus(src, tmp_path / "a.ogg")
-    calls = []
-
-    def fake_post(url, body, headers, timeout, tries=4):
-        calls.append(len(body["contents"][0]["parts"][0]["inline_data"]["data"]))
-        return {"candidates": [{"content": {"parts": [{"text":
-                '{"language": "ur", "segments": [{"start": "0:05", "end": 12, "text": "سلام"}, '
-                '{"start": 700, "end": 710, "text": "آخر"}]}'}]}}],
-                "usageMetadata": {"candidatesTokenCount": 50}}
-    monkeypatch.setattr(L, "_post", fake_post)
-    asr = GeminiASR(settings)
-    asr.chunk_seconds = 600
-    res = asr.transcribe(opus, "ur", 1300, lambda f, m="": None)
-    assert len(calls) == 3  # 1300 s in 600 s pieces
-    starts = [s["start"] for s in res["segments"]]
-    assert starts[0] == 5.0 and starts[2] == pytest.approx(605, abs=2) and starts[4] == pytest.approx(1205, abs=3)
-    assert res["language"] == "ur" and res["tokens"] == 150
-
-
 def test_daily_budget_blocks_ai(svc, pdf):
     from app.service import UserError
     u = svc.acc.user(svc.acc.signup("b@x.com", "password1")["id"])
@@ -161,23 +135,3 @@ def test_pdf_in_hindi_bengali_arabic_and_script_detection():
     assert ex.detect_script_lang("यह भौतिकी का एक लंबा व्याख्यान है जो बहुत अच्छा है") == "hi"
     assert ex.detect_script_lang("Plain English text") is None
     assert ex.format_title("quiz", "es") == "Cuestionario tipo test"
-
-
-def test_gemini_falls_back_when_a_model_is_retired(monkeypatch):
-    from app import llm as L
-    seen = []
-
-    def fake_post(url, body, headers, timeout, tries=4):
-        model = url.split("/models/")[1].split(":")[0]
-        seen.append(model)
-        if model != "gemini-3.1-flash-lite":
-            raise L.LLMError(f"AI provider error 404: models/{model} is not found")
-        assert body["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "minimal"}
-        return {"candidates": [{"content": {"parts": [{"text": "hi", "thought": False}]}}], "modelVersion": "gemini-3.1-flash-lite",
-                "usageMetadata": {"promptTokenCount": 1000, "candidatesTokenCount": 100, "thoughtsTokenCount": 20}}
-    monkeypatch.setattr(L, "_post", fake_post)
-    g = L.Gemini("gemini-2.5-flash-lite", "K")
-    r = g.complete("s", "p")
-    assert seen == ["gemini-2.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.1-flash-lite"]
-    assert r.text == "hi" and r.tokens_out == 120 and g.model == "gemini-3.1-flash-lite"
-    assert abs(r.cost - (1000 * 0.25 + 120 * 1.50) / 1e6) < 1e-12

@@ -1,32 +1,30 @@
-"""Pluggable AI text providers: Gemini (default), any OpenAI-compatible API, Anthropic, and a mock for tests.
+"""AI text: DeepSeek only (plus a mock for tests and demos).
 
 All calls go through `LLM.complete(system, prompt, json_mode, max_tokens)` and return text + token counts.
 """
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-# USD per 1M tokens (input, output). Used for the cost estimate shown to the admin.
+# DeepSeek prices in USD per 1M tokens: (input cache hit, input cache miss, output), off-peak.
+# Weekday peak hours (01:00-04:00 and 06:00-10:00 UTC) cost double. Source: api-docs.deepseek.com, Dec 2026.
 PRICES = {
-    "gemini-flash-lite-latest": (0.25, 1.50),   # alias; real model read from the answer's modelVersion
-    "gemini-3.1-flash-lite": (0.25, 1.50),
-    "gemini-3.5-flash-lite": (0.30, 2.50),
-    "gemini-flash-latest": (0.75, 3.75),
-    "gemini-3-flash-preview": (0.50, 3.00),
-    "gemini-2.5-flash-lite": (0.10, 0.40),
-    "gemini-2.5-flash": (0.30, 2.50),
-    "gpt-4.1-nano": (0.10, 0.40),
-    "gpt-4.1-mini": (0.40, 1.60),
-    "gpt-4o-mini": (0.15, 0.60),
-    "deepseek-chat": (0.27, 1.10),
+    "deepseek-flash": (0.003, 0.15, 0.60),
+    "deepseek-v4-pro": (0.022, 0.66, 1.98),
 }
-DEFAULT_MODEL = {"gemini": "gemini-flash-lite-latest", "openai": "gpt-4.1-nano", "anthropic": "claude-haiku-5-5",
-                 "mock": "mock"}
+PEAK_HOURS_UTC = set(range(1, 4)) | set(range(6, 10))
+DEFAULT_MODEL = "deepseek-flash"
+
+
+def is_peak(t: float | None = None) -> bool:
+    tm = time.gmtime(t if t is not None else time.time())
+    return tm.tm_wday < 5 and tm.tm_hour in PEAK_HOURS_UTC
 
 
 class LLMError(Exception):
@@ -39,21 +37,24 @@ class Result:
     tokens_in: int
     tokens_out: int
     model: str
+    cached_in: int = 0                      # input tokens DeepSeek served from its cache (90%+ cheaper)
+    peak: bool = field(default_factory=lambda: is_peak())
 
     @property
     def cost(self) -> float:
-        pin, pout = _price(self.model)
-        return (self.tokens_in * pin + self.tokens_out * pout) / 1e6
+        hit, miss, out = _price(self.model)
+        cached = min(self.cached_in, self.tokens_in)
+        c = (cached * hit + (self.tokens_in - cached) * miss + self.tokens_out * out) / 1e6
+        return c * 2 if self.peak else c
 
 
-def _price(model: str) -> tuple[float, float]:
-    """Price per million tokens; versioned names like gemini-3.1-flash-lite-001 match their base name."""
+def _price(model: str) -> tuple[float, float, float]:
     if model in PRICES:
         return PRICES[model]
     for name in sorted(PRICES, key=len, reverse=True):
         if model.startswith(name):
             return PRICES[name]
-    return (0.0, 0.0)
+    return (0.0, 0.0, 0.0)
 
 
 def estimate_tokens(text: str) -> int:
@@ -97,100 +98,52 @@ class LLM:
         raise NotImplementedError
 
 
-class Gemini(LLM):
-    """Google Gemini. Google retires old model names (gemini-2.5-flash-lite answers 404 for new accounts),
-    so the default is the "latest" alias, and a 404 falls back to the next name in FALLBACK."""
-    name = "gemini"
-    FALLBACK = ["gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-flash-latest"]
+class DeepSeek(LLM):
+    """DeepSeek's OpenAI-format chat API. Thinking is off: notes need clear writing, not long reasoning, and
+    thinking tokens are billed as output. Turn it on with RSUM_DEEPSEEK_THINKING=on (costs more, slower)."""
+    name = "deepseek"
 
-    def __init__(self, model: str, key: str, timeout: float = 120):
-        super().__init__(model)
-        self.key, self.timeout = key, timeout
-
-    def _body(self, model, system, prompt, json_mode, max_tokens, temperature):
-        cfg = {"maxOutputTokens": max_tokens}
-        if json_mode:
-            cfg["responseMimeType"] = "application/json"
-        if model.startswith("gemini-2"):
-            cfg["temperature"] = temperature
-            cfg["thinkingConfig"] = {"thinkingBudget": 0}  # summaries don't need thinking tokens; keeps cost low
-        else:
-            cfg["thinkingConfig"] = {"thinkingLevel": "minimal"}  # Gemini 3 and the -latest aliases
-        return {"systemInstruction": {"parts": [{"text": system}]},
-                "contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": cfg}
-
-    def complete(self, system, prompt, json_mode=False, max_tokens=4096, temperature=0.3) -> Result:
-        tried = []
-        for model in [self.model] + [m for m in self.FALLBACK if m != self.model]:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-            try:
-                r = _post(url, self._body(model, system, prompt, json_mode, max_tokens, temperature),
-                          {"x-goog-api-key": self.key}, self.timeout)
-            except LLMError as e:
-                if " 404:" in str(e) or (" 400:" in str(e) and "thinking" in str(e).lower()):
-                    tried.append(model)
-                    continue  # retired name, or a setting that model doesn't take: try the next model
-                raise
-            if model != self.model:
-                self.model = model  # remember the one that works
-            break
-        else:
-            raise LLMError(f"None of these Gemini models answered: {', '.join(tried)}. Set RSUM_LLM_MODEL to a "
-                           "model your account can use (see ai.google.dev/gemini-api/docs/models).")
-        try:
-            cand = r["candidates"][0]
-            text = "".join(p.get("text", "") for p in cand["content"]["parts"] if not p.get("thought"))
-        except (KeyError, IndexError) as e:
-            reason = (r.get("promptFeedback") or {}).get("blockReason") or \
-                ((r.get("candidates") or [{}])[0].get("finishReason"))
-            if reason in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "OTHER"):
-                raise LLMError("The AI refused to summarize this file's content.") from e
-            raise LLMError(f"Empty answer from Gemini: {str(r)[:300]}") from e
-        u = r.get("usageMetadata", {})
-        out = u.get("candidatesTokenCount", 0) + u.get("thoughtsTokenCount", 0)  # thinking is billed as output
-        return Result(text, u.get("promptTokenCount", 0), out, r.get("modelVersion") or model)
-
-
-class OpenAICompat(LLM):
-    """OpenAI, DeepSeek, Groq, OpenRouter, Together, a local Ollama... anything with /chat/completions."""
-    name = "openai"
-
-    def __init__(self, model: str, key: str, base_url: str, timeout: float = 120):
-        super().__init__(model)
+    def __init__(self, model: str, key: str, base_url: str = "https://api.deepseek.com", timeout: float = 120,
+                 thinking: bool | None = None):
+        super().__init__(model or DEFAULT_MODEL)
+        if not key:
+            raise LLMError("DEEPSEEK_API_KEY is not set on the server")
         self.key, self.base, self.timeout = key, base_url.rstrip("/"), timeout
+        if thinking is None:
+            thinking = os.environ.get("RSUM_DEEPSEEK_THINKING", "off").strip().lower() in ("on", "1", "true")
+        self.thinking = thinking
 
     def complete(self, system, prompt, json_mode=False, max_tokens=4096, temperature=0.3) -> Result:
-        body = {"model": self.model, "temperature": temperature,
-                "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
-        body["max_completion_tokens" if "api.openai.com" in self.base else "max_tokens"] = max_tokens
+        if json_mode and "json" not in (system + prompt).lower():
+            prompt += "\n\nReply with a JSON object only."   # DeepSeek's JSON mode needs the word "json" in the prompt
+        body = {"model": self.model, "max_tokens": max_tokens + (8000 if self.thinking else 0),
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+                "thinking": {"type": "enabled" if self.thinking else "disabled"}}
+        if not self.thinking:
+            body["temperature"] = temperature
         if json_mode:
             body["response_format"] = {"type": "json_object"}
-        r = _post(f"{self.base}/chat/completions", body, {"Authorization": f"Bearer {self.key}"}, self.timeout)
         try:
-            text = r["choices"][0]["message"]["content"] or ""
+            r = _post(f"{self.base}/chat/completions", body, {"Authorization": f"Bearer {self.key}"}, self.timeout)
+        except LLMError as e:
+            msg = str(e)
+            if " 401:" in msg:
+                raise LLMError("DeepSeek refused the key (401). Check DEEPSEEK_API_KEY in .env.") from None
+            if " 402:" in msg:
+                raise LLMError("The DeepSeek account has no balance left (402). Top it up at platform.deepseek.com.") from None
+            if (" 400:" in msg or " 404:" in msg) and "model" in msg.lower():
+                raise LLMError(f"DeepSeek doesn't know the model '{self.model}'. Set RSUM_LLM_MODEL to deepseek-flash.") from None
+            raise
+        try:
+            choice = r["choices"][0]
+            text = choice["message"].get("content") or ""
         except (KeyError, IndexError) as e:
-            raise LLMError(f"Empty answer: {str(r)[:300]}") from e
+            raise LLMError(f"Empty answer from DeepSeek: {str(r)[:300]}") from e
+        if choice.get("finish_reason") == "content_filter" and not text.strip():
+            raise LLMError("The AI refused to summarize this file's content.")
         u = r.get("usage", {})
-        return Result(text, u.get("prompt_tokens", 0), u.get("completion_tokens", 0), self.model)
-
-
-class Anthropic(LLM):
-    name = "anthropic"
-
-    def __init__(self, model: str, key: str, timeout: float = 120):
-        super().__init__(model)
-        self.key, self.timeout = key, timeout
-
-    def complete(self, system, prompt, json_mode=False, max_tokens=4096, temperature=0.3) -> Result:
-        if json_mode:
-            prompt += "\n\nReply with the JSON only."
-        body = {"model": self.model, "max_tokens": max_tokens, "temperature": temperature, "system": system,
-                "messages": [{"role": "user", "content": prompt}]}
-        r = _post("https://api.anthropic.com/v1/messages", body,
-                  {"x-api-key": self.key, "anthropic-version": "2023-06-01"}, self.timeout)
-        text = "".join(b.get("text", "") for b in r.get("content", []) if b.get("type") == "text")
-        u = r.get("usage", {})
-        return Result(text, u.get("input_tokens", 0), u.get("output_tokens", 0), self.model)
+        return Result(text, u.get("prompt_tokens", 0), u.get("completion_tokens", 0), r.get("model") or self.model,
+                      cached_in=u.get("prompt_cache_hit_tokens", 0))
 
 
 class Mock(LLM):
@@ -247,17 +200,13 @@ class Mock(LLM):
 def make_llm(s, pro: bool = False) -> LLM:
     provider = s.llm_provider
     if provider == "auto":
-        provider = "gemini" if s.gemini_key else "openai" if s.openai_key else "anthropic" if s.anthropic_key else "none"
-    model = (s.llm_model_pro if pro and s.llm_model_pro else s.llm_model) or DEFAULT_MODEL.get(provider, "")
-    if provider == "gemini":
-        return Gemini(model, s.gemini_key, s.llm_timeout)
-    if provider == "openai":
-        return OpenAICompat(model, s.openai_key, s.openai_base_url, s.llm_timeout)
-    if provider == "anthropic":
-        return Anthropic(model, s.anthropic_key, s.llm_timeout)
+        provider = "deepseek" if s.deepseek_key else "none"
     if provider == "mock":
         return Mock()
-    raise LLMError("No AI provider is set up. Add GEMINI_API_KEY (or another key) to the server settings.")
+    if provider != "deepseek":
+        raise LLMError("No AI is set up. Add DEEPSEEK_API_KEY to the server's .env file.")
+    model = (s.llm_model_pro if pro and s.llm_model_pro else s.llm_model) or DEFAULT_MODEL
+    return DeepSeek(model, s.deepseek_key, s.deepseek_base_url, s.llm_timeout)
 
 
 def parse_json(text: str):

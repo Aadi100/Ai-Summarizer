@@ -17,8 +17,8 @@ app/
   plans.py        Free / Pro / Max limits
   jobs.py         job queue in SQLite: 1 transcription at a time, 4 AI jobs at a time, survives restarts
   ingest.py       ffmpeg audio, PDF/Word/PowerPoint/text/subtitle reading, optional OCR
-  asr.py          speech to text: faster-whisper on CPU (default) or Gemini audio (cloud)
-  llm.py          AI text: Gemini (default), any OpenAI-compatible API, Anthropic, mock
+  asr.py          speech to text: faster-whisper on the server CPU
+  llm.py          AI text: DeepSeek only (deepseek-flash), plus a mock for tests
   summarize.py    the 8 formats, long-file handling, chat with keyword search
   export.py       PDF (Urdu/Arabic right-to-left, Hindi/Bengali shaping), Word, Markdown, text, SRT/VTT, Anki/Quizlet
   fonts/          Noto Naskh Arabic (OFL) and DejaVu Sans for PDFs

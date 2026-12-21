@@ -80,13 +80,6 @@ def to_wav16k(src: Path, dst: Path, timeout: int = 900) -> Path:
     return dst
 
 
-def to_opus(src: Path, dst: Path, timeout: int = 900) -> Path:
-    """Small file (about 7 MB an hour) for cloud transcription."""
-    subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-i", str(src), "-vn", "-ac", "1", "-ar", "16000",
-                    "-c:a", "libopus", "-b:a", "16k", str(dst)], check=True, timeout=timeout, capture_output=True)
-    return dst
-
-
 def _clean(t: str) -> str:
     t = t.replace("\x00", "").replace("\u00ad", "")
     t = re.sub(r"[ \t\u00a0]+", " ", t)

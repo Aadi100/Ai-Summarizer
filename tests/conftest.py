@@ -15,7 +15,7 @@ def settings(tmp_path, monkeypatch):
     monkeypatch.setenv("RSUM_LLM_PROVIDER", "mock")
     monkeypatch.setenv("RSUM_ASR_PROVIDER", "mock")
     monkeypatch.setenv("RSUM_ADMIN_EMAILS", "admin@example.com")
-    for k in ("GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"):
+    for k in ("DEEPSEEK_API_KEY",):
         monkeypatch.delenv(k, raising=False)
     from app.config import Settings
     return Settings()
