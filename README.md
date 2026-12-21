@@ -5,7 +5,7 @@ French, Portuguese, Indonesian, Turkish): short summary, detailed notes, key poi
 a multiple-choice quiz and a mind map, plus a chat that answers from the file with clickable timestamps.
 Notes can be shared with a read-only link (good for class groups, and every shared page invites the reader
 to try Radixyn), and the site installs on a phone like an app.
-Setup: [SETUP.md](SETUP.md). Results and timing: [RESULTS.md](RESULTS.md).
+Setup: [SETUP.md](SETUP.md) (on a Windows PC: double-click `start_windows.bat`). Results and timing: [RESULTS.md](RESULTS.md).
 
 Only files the user uploads are processed. There is no downloading from YouTube or other sites, on purpose.
 

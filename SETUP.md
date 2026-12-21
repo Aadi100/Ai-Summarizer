@@ -7,7 +7,20 @@ time (01:00-04:00 and 06:00-10:00 UTC), so the cost shown in the admin page is h
 
 PDFs in Hindi and Bengali need the `uharfbuzz` package (in requirements.txt) so letters join correctly.
 
-## 1. Install (about 15 minutes)
+## Run it on a Windows PC (to try it out)
+
+1. Install **Python 3.11 or newer** from python.org (tick "Add python.exe to PATH" on the first screen).
+2. Install **ffmpeg** for audio and video: open PowerShell and run `winget install Gyan.FFmpeg`.
+3. Get the code: on github.com/Aadi100/Ai-Summarizer press **Code > Download ZIP** and unzip it, or run
+   `git clone https://github.com/Aadi100/Ai-Summarizer`.
+4. Double-click **start_windows.bat** in that folder. The first run installs everything (10 to 20 minutes) and
+   opens Notepad: put your DeepSeek key after `DEEPSEEK_API_KEY=`, save and close Notepad.
+5. Your browser opens http://localhost:8010. Make an account and upload a file. Close the black window to stop it.
+
+The first audio file downloads the Whisper speech model (about 460 MB, 1.5 GB for Urdu), so it takes a few
+extra minutes. Next time, just double-click start_windows.bat again. Your files stay in the `data` folder.
+
+## 1. Install on the server (about 15 minutes)
 
 Ubuntu/Debian. Needs Python 3.10+ and ffmpeg.
 
