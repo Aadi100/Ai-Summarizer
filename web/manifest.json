@@ -1,0 +1,11 @@
+{
+  "name": "Radixyn Notes",
+  "short_name": "Radixyn",
+  "description": "Notes, flashcards and quizzes from your lectures and PDFs, in Urdu or English.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f6f4",
+  "theme_color": "#125d46",
+  "icons": [{"src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}],
+  "share_target": {"action": "/", "method": "GET", "params": {"title": "title", "text": "text"}}
+}

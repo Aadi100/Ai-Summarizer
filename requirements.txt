@@ -1,0 +1,11 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+faster-whisper>=1.1      # speech to text on CPU (MIT); downloads its model on first use
+pypdfium2>=4.30          # PDF text (Apache-2.0/BSD)
+python-docx>=1.1         # Word read and write
+python-pptx>=0.6.23      # PowerPoint read
+reportlab>=4.4           # PDF export
+arabic-reshaper>=3.0     # Urdu letter shaping in PDFs
+python-bidi>=0.4         # right-to-left order in PDFs
+uharfbuzz>=0.40          # joins Hindi and Bengali letters in PDFs

@@ -1,0 +1,17 @@
+[Unit]
+Description=Radixyn Notes (summarizer)
+After=network.target
+
+[Service]
+User=radixyn
+WorkingDirectory=/opt/radixyn-summarizer
+EnvironmentFile=/opt/radixyn-summarizer/.env
+ExecStart=/opt/radixyn-summarizer/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8010 --workers 1
+Restart=always
+RestartSec=3
+# keep transcription from starving the other Radixyn tools on the same server
+Nice=5
+MemoryMax=7G
+
+[Install]
+WantedBy=multi-user.target
