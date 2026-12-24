@@ -224,7 +224,9 @@ class Summarizer:
         system = SYSTEM
         how = ("Do what the user asks, in the form they ask for: a Markdown table (header row, then |---| row), a "
                "list, steps, a comparison, a short or long answer, a plan, a draft. Take the facts from the source and "
-               "cite references like [12:34] or [p.3] (in a table, add a 'Ref' column). When they ask for all of "
+               "cite references like [12:34] or [p.3] (in a table, add a 'Ref' column). Keep table cells short: one "
+               "value per cell, one item per row (never several items joined by semicolons in one cell), at most 7 "
+               "columns unless they ask for more, and leave out columns that are empty or repeat the same value. When they ask for all of "
                "something, go through the whole source and be complete. If they ask for a PDF, Word or Excel file, "
                "write the content in that layout and say the Download buttons under your answer save it as PDF, Word "
                "or CSV. If the source doesn't contain what they ask, say so in one sentence, then give a brief general "

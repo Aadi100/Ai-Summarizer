@@ -275,15 +275,17 @@ STYLE = {"h1": (18, True, 14), "h2": (14.5, True, 10), "h3": (12.5, True, 8), "p
 
 
 class _PDF:
-    def __init__(self, footer: str = ""):
-        from reportlab.lib.pagesizes import A4
+    def __init__(self, footer: str = "", landscape_pages: bool = False):
+        from reportlab.lib.pagesizes import A4, landscape
         from reportlab.pdfgen import canvas
 
         _register_fonts()
+        size = landscape(A4) if landscape_pages else A4
         self.buf = io.BytesIO()
-        self.c = canvas.Canvas(self.buf, pagesize=A4)
-        self.W, self.H = A4
-        self.ml, self.mr, self.mt, self.mb = 54, 54, 60, 60
+        self.c = canvas.Canvas(self.buf, pagesize=size)
+        self.W, self.H = size
+        side = 36 if landscape_pages else 54
+        self.ml, self.mr, self.mt, self.mb = side, side, 54 if landscape_pages else 60, 54 if landscape_pages else 60
         self.y = self.H - self.mt
         self.page = 1
         self.footer = footer
@@ -340,21 +342,35 @@ class _PDF:
         self.c.setFillGray(0)
 
     def table(self, rows: list[list[str]]):
-        """A ruled table: columns sized by content, cells wrapped, header repeated on a new page."""
+        """A ruled table. Each column is at least as wide as its longest word, the spare width is shared by how much
+        text each column holds, the font shrinks if there are very many columns, and the header repeats on new pages."""
         ncols = max(len(r) for r in rows)
         rows = [r + [""] * (ncols - len(r)) for r in rows]
-        size, pad = 9.5, 4
+        plain = [[inline_plain(c) for c in r] for r in rows]
         total = self.W - self.ml - self.mr
-        weights = [min(40, max(6, max(len(inline_plain(r[c])) for r in rows))) for c in range(ncols)]
-        widths = [total * w / sum(weights) for w in weights]
+        pad = 3
+        desired = [min(150, max(4, max(len(r[c]) for r in plain))) for c in range(ncols)]
+        for size in (9.5, 8.5, 7.5, 6.5):
+            minw = [min(total * 0.4, max(self._width(w, size, ri == 0) for ri, r in enumerate(plain)
+                                         for w in (r[c].split() or [""])) + 2 * pad) for c in range(ncols)]
+            if sum(minw) <= total:
+                break
+        if sum(minw) > total:                      # still too many columns: share evenly; long words get broken
+            k = total / sum(minw)
+            minw = [m * k for m in minw]
+        free = total - sum(minw)
+        widths = [m + free * d / sum(desired) for m, d in zip(minw, desired)]
 
-        def prepare(r, header):
-            return [(self._wrap(inline_plain(t), size, header, widths[c] - 2 * pad, is_rtl(t)), is_rtl(t))
-                    for c, t in enumerate(r)]
+        def prepare(ri):
+            return [(self._wrap(plain[ri][c], size, ri == 0, widths[c] - 2 * pad, is_rtl(rows[ri][c])),
+                     is_rtl(rows[ri][c])) for c in range(ncols)]
+
+        def height(cells):
+            lead = 1.6 if any(rtl for _, rtl in cells) else 1.3
+            return max(len(lines) for lines, _ in cells) * size * lead + 2 * pad, lead
 
         def draw(cells, header):
-            lead = 1.6 if any(rtl for _, rtl in cells) else 1.3
-            h = max(len(lines) for lines, _ in cells) * size * lead + 2 * pad
+            h, lead = height(cells)
             top, x = self.y, self.ml
             for c, (lines, rtl) in enumerate(cells):
                 if header:
@@ -368,15 +384,12 @@ class _PDF:
                     self._draw(vis, x + widths[c] - pad - w if rtl else x + pad, size, header)
                 x += widths[c]
             self.y = top - h
-            return h
 
         self.y -= 6
-        head = prepare(rows[0], True)
-        for ri, r in enumerate(rows):
-            cells = head if ri == 0 else prepare(r, False)
-            lead = 1.6 if any(rtl for _, rtl in cells) else 1.3
-            need = max(len(lines) for lines, _ in cells) * size * lead + 2 * pad
-            if self.y - need < self.mb:
+        head = prepare(0)
+        for ri in range(len(rows)):
+            cells = head if ri == 0 else prepare(ri)
+            if self.y - height(cells)[0] < self.mb:
                 self._new_page()
                 if ri:
                     draw(head, True)
@@ -458,10 +471,16 @@ class _PDF:
         out = []
         for ln in lines:
             v = visual(ln)
-            while self._width(v, size, bold) > width and len(ln) > 10:  # break very long tokens
-                cut = len(ln) * 9 // 10
-                out.append((visual(ln[:cut]), self._width(visual(ln[:cut]), size, bold)))
-                ln = ln[cut:]
+            while self._width(v, size, bold) > width and len(ln) > 1:  # break words wider than the line
+                lo, hi = 1, len(ln)
+                while lo < hi:                       # longest piece that still fits
+                    mid = (lo + hi + 1) // 2
+                    if self._width(visual(ln[:mid]), size, bold) <= width:
+                        lo = mid
+                    else:
+                        hi = mid - 1
+                out.append((visual(ln[:lo]), self._width(visual(ln[:lo]), size, bold)))
+                ln = ln[lo:]
                 v = visual(ln)
             out.append((v, self._width(v, size, bold)))
         return out or [("", 0)]
@@ -473,8 +492,10 @@ class _PDF:
 
 
 def markdown_pdf(md: str, footer: str = "") -> bytes:
-    pdf = _PDF(footer)
-    for kind, text, indent in md_blocks(md):
+    blocks = md_blocks(md)
+    wide = any(k == "table" and max(len(r) for r in json.loads(t)) >= 6 for k, t, _ in blocks)
+    pdf = _PDF(footer, landscape_pages=wide)   # many columns need a landscape page
+    for kind, text, indent in blocks:
         pdf.block(kind, text, indent)
     return pdf.done()
 
