@@ -167,9 +167,11 @@ class Mock(LLM):
     def complete(self, system, prompt, json_mode=False, max_tokens=4096, temperature=0.3) -> Result:
         self.calls.append({"system": system, "prompt": prompt, "json": json_mode})
         sents = self._sentences(prompt)
-        urdu = "Urdu" in system and "Roman Urdu" not in system
+        # language and format are written after the source (so the start of the request can be cached)
+        meta = (prompt.rsplit("</source>", 1)[1] if "</source>" in prompt else "") + "\n" + system
+        urdu = "Urdu" in meta and "Roman Urdu" not in meta
         say = (lambda s: "خلاصہ: " + s) if urdu else (lambda s: s)
-        fmt = re.search(r"FORMAT: (\w+)", system)
+        fmt = re.search(r"FORMAT: (\w+)", meta)
         fmt = fmt.group(1) if fmt else "chat"
         if json_mode:
             if fmt == "chapters":
@@ -180,6 +182,8 @@ class Mock(LLM):
                                        "answer": 0, "explain": say(s[:60]), "ref": r} for r, s in sents[:5]]}
             elif fmt == "mindmap":
                 data = {"root": "Topic", "children": [{"label": s[:30], "children": []} for _, s in sents[:4]]}
+            elif fmt == "extract":
+                data = {"items": [{"text": s[:120], "ref": r} for r, s in sents[:5]]}
             else:  # flashcards, qa
                 data = {"items": [{"q": say(f"What does the source say at {r}?"), "a": say(s[:120]), "ref": r}
                                   for r, s in sents[:8]]}

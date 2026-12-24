@@ -71,8 +71,15 @@ FORMATS = {
                         "short label, \"children\": [...]}]}, at most 3 levels deep and 6 children per node."},
 }
 
+# The start of every request (this message, the title, the source) is identical for all outputs of one file, so
+# DeepSeek's prompt cache serves it at about 2% of the normal input price. The language, format and task go AFTER
+# the source: anything that differs between requests must come last.
 SYSTEM = ("You are Summarizer, a careful study assistant. You turn transcripts and documents into accurate notes. "
-          "Use only information in the source. Write in {lang}. FORMAT: {fmt}")
+          "Use only information in the source. The language, format and task come after the source.")
+
+
+def _tail(lang: str, fmt: str, task: str) -> str:
+    return f"Write in {LANGS.get(lang, LANGS['en'])}. FORMAT: {fmt}\nTASK: {task}"
 
 
 def ref_of(seg: dict) -> str:
@@ -138,10 +145,10 @@ class Summarizer:
             # Longer sources need room for longer notes (Urdu also needs ~2x the tokens of English).
             room = estimate_tokens(source) // (3 if lang in ("ur", "same") else 5)
             spec["max_tokens"] = max(spec["max_tokens"], min(32000, room))
-        system = SYSTEM.format(lang=LANGS.get(lang, LANGS["en"]), fmt=fmt)
+        system = SYSTEM
         head = f"Title of the file: {title}\n" if title else ""
-        prompt = (f"{head}TASK: {spec['task']}\n{extra}\n"
-                  f"Every source line starts with its reference in square brackets.\n<source>\n{source}\n</source>")
+        prompt = (f"{head}Every source line starts with its reference in square brackets.\n<source>\n{source}\n</source>\n"
+                  f"{_tail(lang, fmt, spec['task'])}\n{extra}")
         res = self.llm.complete(system, prompt, json_mode=spec["json"], max_tokens=spec["max_tokens"])
         if spec["json"]:
             try:
@@ -184,6 +191,52 @@ class Summarizer:
         return {"fmt": fmt, "lang": lang, "data": data, "model": r.model, "tokens_in": tin, "tokens_out": tout,
                 "cost": cost}
 
+    # ---- extract only what the user asked for ------------------------------------------
+    def extract(self, request: str, lang: str, segments: list[dict], title: str = "",
+                duration: float | None = None) -> dict:
+        """Scan the whole file for exactly what was asked (dates, definitions, a topic...). Long files are done in parts."""
+        lines = source_lines(segments)
+        if not lines:
+            raise LLMError("There's no text in this file to search.")
+        total = sum(estimate_tokens(ln) for ln in lines)
+        chunks = [lines] if total <= self.single_pass_tokens else chunk_lines(lines, self.chunk_tokens)
+        system = SYSTEM
+        items, seen = [], set()
+        tin = tout = 0
+        cost = 0.0
+        model = ""
+        for i, chunk in enumerate(chunks):
+            part = f"This is part {i + 1} of {len(chunks)} of a long file. " if len(chunks) > 1 else ""
+            task = ("Extract ONLY what the user asks for from the source. " + part +
+                    'Return JSON {"items": [{"text": one extracted item with its exact numbers, dates, names and '
+                    'wording, "ref": the source reference like 12:34 or p.3}]}. Every item must be supported by the '
+                    "source. Never invent or guess. If nothing in the source matches, return {\"items\": []}. Keep the "
+                    "order of the source and don't repeat items.")
+            prompt = ((f"Title of the file: {title}\n" if title else "")
+                      + "Every source line starts with its reference in square brackets.\n<source>\n"
+                      + "\n".join(chunk) + "\n</source>\n" + _tail(lang, "extract", task)
+                      + f"\nUSER REQUEST: {request}")
+            res = self.llm.complete(system, prompt, json_mode=True, max_tokens=6000)
+            try:
+                data = parse_json(res.text)
+            except LLMError:
+                retry = self.llm.complete(system, prompt + "\n\nYour last answer wasn't valid JSON. Return only the "
+                                          "JSON object.", json_mode=True, max_tokens=6000)
+                retry.tokens_in += res.tokens_in
+                retry.tokens_out += res.tokens_out
+                res, data = retry, parse_json(retry.text)
+            tin, tout, cost, model = tin + res.tokens_in, tout + res.tokens_out, cost + res.cost, res.model
+            raw = data.get("items", data if isinstance(data, list) else []) if isinstance(data, (dict, list)) else []
+            for it in raw:
+                if not isinstance(it, dict):
+                    continue
+                text = str(it.get("text") or it.get("a") or "").strip()
+                key = re.sub(r"\W+", " ", text.lower()).strip()
+                if text and key not in seen:
+                    seen.add(key)
+                    items.append({"text": text[:1500], "ref": _ref_ok(it.get("ref"), duration)})
+        return {"items": items[:500], "model": model, "tokens_in": tin, "tokens_out": tout, "cost": cost}
+
     # ---- chat with the file ------------------------------------------------------------
     def chat(self, question: str, lang: str, segments: list[dict], history: list[dict], title: str = "",
              full_text_tokens: int = 30_000) -> dict:
@@ -211,12 +264,13 @@ class Summarizer:
             context.sort(key=lambda ln: order[ln])
             mode = "search"
         hist = "\n".join(f"{m['role'].upper()}: {m['content'][:800]}" for m in history[-6:])
-        system = SYSTEM.format(lang=LANGS.get(lang, LANGS["en"]), fmt="chat") + (
-            " Answer the user's question from the source. Cite references like [12:34] or [p.3] after the facts you "
-            "use. If the source doesn't contain the answer, say so in one sentence, then give a brief general answer "
-            "clearly marked as not from the file.")
-        prompt = (f"Title: {title}\n" + (f"Earlier conversation:\n{hist}\n" if hist else "")
-                  + f"<source>\n" + "\n".join(context) + "\n</source>\nQUESTION: " + question)
+        system = SYSTEM
+        how = ("Answer the user's question from the source. Cite references like [12:34] or [p.3] after the facts you "
+               "use. If the source doesn't contain the answer, say so in one sentence, then give a brief general "
+               "answer clearly marked as not from the file.")
+        prompt = (f"Title: {title}\n<source>\n" + "\n".join(context) + "\n</source>\n"
+                  + (f"Earlier conversation:\n{hist}\n" if hist else "")
+                  + _tail(lang, "chat", how) + "\nQUESTION: " + question)
         r = self.llm.complete(system, prompt, max_tokens=1500)
         if mode == "search":
             r.tokens_in += tin

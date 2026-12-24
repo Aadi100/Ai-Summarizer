@@ -599,3 +599,13 @@ dialog { border: 1px solid var(--text); border-radius: var(--r-md); box-shadow: 
 }
 .empty .empty-icon { background: none !important; border: 1px solid var(--text-3); color: var(--text) !important; border-radius: var(--r-sm); }
 .empty h3 { font-size: var(--fs-xl); }
+
+/* extract tab */
+.extract { padding: var(--s-5); display: flex; flex-direction: column; gap: var(--s-6); }
+.extract textarea.input { height: auto; padding: var(--s-3); resize: vertical; line-height: 1.5; }
+.ex-title { font-size: var(--fs-xl); margin-bottom: var(--s-2); }
+.ex-card { border-top: 1px solid var(--border-strong); padding: var(--s-4) 0 var(--s-5); }
+.ex-head { display: flex; flex-direction: column; gap: var(--s-1); margin-bottom: var(--s-3); }
+.ex-q { font-family: var(--font-display); font-style: italic; font-size: var(--fs-lg); color: var(--text); }
+.ex-items { margin: 0; padding-inline-start: 1.6em; display: flex; flex-direction: column; gap: var(--s-2); }
+.ex-items li::marker { color: var(--text-3); font-family: var(--font-display); font-style: italic; }

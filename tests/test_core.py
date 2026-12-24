@@ -141,7 +141,7 @@ def test_summarizer_formats_and_map_reduce():
         assert r["data"], fmt
     r = sm.run("flashcards", "ur", segs, duration=480)
     assert "خلاصہ" in r["data"]["items"][0]["a"]
-    assert "Urdu" in llm.calls[-1]["system"]
+    assert "Urdu" in llm.calls[-1]["prompt"].rsplit("</source>", 1)[1]
     # long file path: map (notes per part) then reduce
     small = Summarizer(Mock(), single_pass_tokens=50, chunk_tokens=40)
     r = small.run("short", "en", segs)

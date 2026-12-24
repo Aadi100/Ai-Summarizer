@@ -247,5 +247,13 @@
 "Free to start · notes in {n} languages": "Gratis untuk mulai · catatan dalam {n} bahasa",
 "Notes in English, Urdu, Hindi, Arabic and more, with PDF and Word files that keep every script joined and in the right direction.": "Catatan dalam bahasa Inggris, Urdu, Hindi, Arab, dan lainnya, dengan file PDF dan Word yang menjaga setiap aksara tetap tersambung dan searah.",
 "Your language, done right": "Bahasa Anda, dengan benar",
-"Views so far: {n}": "Dilihat sejauh ini: {n}"
+"Views so far: {n}": "Dilihat sejauh ini: {n}",
+"Extract": "Ekstrak",
+"Describe what you want from this file": "Jelaskan apa yang Anda inginkan dari file ini",
+"For example: all dates and deadlines, every definition, or only what was said about chapter 3.": "Contoh: semua tanggal dan tenggat, setiap definisi, atau hanya yang dibahas tentang bab 3.",
+"Searches the whole file and uses 1 AI note.": "Mencari di seluruh file dan memakai 1 catatan AI.",
+"Nothing matching that was found in this file.": "Tidak ada yang cocok ditemukan di file ini.",
+"{n} found": "{n} ditemukan",
+"Earlier requests": "Permintaan sebelumnya",
+"Extracting…": "Mengekstrak…"
 }

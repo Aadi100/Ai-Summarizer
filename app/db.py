@@ -81,3 +81,5 @@ def setup_app(db: Database) -> None:
     db["shares"].create_index("token", unique=True)
     db["shares"].create_index("file_id")
     db["chats"].create_index([("file_id", 1), ("user_id", 1), ("created", 1)])
+    db["extracts"].create_index("id", unique=True)
+    db["extracts"].create_index([("file_id", 1), ("user_id", 1), ("created", -1)])

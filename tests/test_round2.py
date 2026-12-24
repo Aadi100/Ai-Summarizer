@@ -135,3 +135,41 @@ def test_pdf_in_hindi_bengali_arabic_and_script_detection():
     assert ex.detect_script_lang("यह भौतिकी का एक लंबा व्याख्यान है जो बहुत अच्छा है") == "hi"
     assert ex.detect_script_lang("Plain English text") is None
     assert ex.format_title("quiz", "es") == "Cuestionario tipo test"
+
+
+def test_extract_only_what_was_asked(svc, pdf):
+    from app.service import UserError
+    u = svc.acc.user(svc.acc.signup("ex@x.com", "password1")["id"])
+    fid = svc.upload(u, "c.pdf", pdf.open("rb"), "auto", "en", [])["file"]["id"]
+    drain(svc)
+    before = svc.usage_summary(u)["ai_actions"]["used"]
+    r = svc.extract(u, fid, "  all   the dates ", "en")
+    assert r["query"] == "all the dates" and r["items"] and {"text", "ref"} <= set(r["items"][0])
+    assert svc.usage_summary(u)["ai_actions"]["used"] == before + 1
+    assert [e["id"] for e in svc.list_extracts(u, fid)] == [r["id"]]
+    assert svc.file_info(u, fid, full=True)["extracts"][0]["id"] == r["id"]
+    with pytest.raises(UserError):
+        svc.extract(u, fid, "x")                       # too short
+    other = svc.acc.user(svc.acc.signup("ex2@x.com", "password1")["id"])
+    with pytest.raises(UserError):
+        svc.extract(other, fid, "all dates")           # someone else's file
+    svc.delete_extract(u, fid, r["id"])
+    assert svc.list_extracts(u, fid) == []
+    svc.extract(u, fid, "definitions")
+    svc.delete_file(u, fid)
+    assert svc.db["extracts"].count_documents({"file_id": fid}) == 0
+
+
+def test_extract_api(svc, pdf):
+    from app.main import create_app
+    c = TestClient(create_app(svc))
+    tok = c.post("/api/auth/signup", json={"email": "exa@x.com", "password": "password1"}).json()["token"]
+    h = {"Authorization": f"Bearer {tok}"}
+    fid = c.post("/api/files", headers=h, files={"file": ("c.pdf", pdf.open("rb"), "application/pdf")},
+                 data={"formats": ""}).json()["file"]["id"]
+    drain(svc)
+    r = c.post(f"/api/files/{fid}/extracts", headers=h, json={"query": "every definition", "lang": "en"})
+    assert r.status_code == 200 and r.json()["items"]
+    assert len(c.get(f"/api/files/{fid}/extracts", headers=h).json()) == 1
+    assert c.delete(f"/api/files/{fid}/extracts/{r.json()['id']}", headers=h).status_code == 200
+    assert c.get(f"/api/files/{fid}/extracts", headers=h).json() == []
