@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import re
 from pathlib import Path
 
@@ -142,8 +143,24 @@ def flashcards_csv(data: dict) -> str:
 
 
 # ---- Markdown -> blocks --------------------------------------------------------------------------
+def parse_table(lines: list[str]) -> list[list[str]]:
+    """Rows of a Markdown table (header first); the |---|---| separator row is dropped."""
+    rows = []
+    for ln in lines:
+        cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+        if all(re.fullmatch(r":?-{2,}:?", c) for c in cells if c) and any(cells):
+            continue
+        rows.append(cells)
+    return rows
+
+
+def md_tables(md: str) -> list[list[list[str]]]:
+    """Every table found in a Markdown text, each as a list of rows."""
+    return [json.loads(t) for k, t, _ in md_blocks(md) if k == "table"]
+
+
 def md_blocks(md: str) -> list[tuple[str, str, int]]:
-    """Very small Markdown reader: (kind, text, indent) for h1/h2/h3/li/num/p/hr."""
+    """Very small Markdown reader: (kind, text, indent) for h1/h2/h3/li/num/p/hr/table (table text is JSON rows)."""
     blocks = []
     para: list[str] = []
 
@@ -152,11 +169,24 @@ def md_blocks(md: str) -> list[tuple[str, str, int]]:
             blocks.append(("p", " ".join(para), 0))
             para.clear()
 
-    for raw in md.splitlines():
-        line = raw.rstrip()
+    lines = md.splitlines()
+    i = 0
+    while i < len(lines):
+        line = lines[i].rstrip()
+        i += 1
         if not line.strip():
             flush()
             continue
+        if line.lstrip().startswith("|") and line.count("|") >= 2:
+            tbl = [line]
+            while i < len(lines) and lines[i].lstrip().startswith("|"):
+                tbl.append(lines[i].rstrip())
+                i += 1
+            rows = parse_table(tbl)
+            if rows:
+                flush()
+                blocks.append(("table", json.dumps(rows, ensure_ascii=False), 0))
+                continue
         m = re.match(r"^(#{1,6})\s+(.*)", line)
         if m:
             flush()
@@ -179,6 +209,18 @@ def md_blocks(md: str) -> list[tuple[str, str, int]]:
         para.append(line.strip())
     flush()
     return blocks
+
+
+def tables_csv(md: str) -> str:
+    """All Markdown tables in a text as CSV (a blank line between tables); BOM so Excel reads Urdu correctly."""
+    out = io.StringIO()
+    w = csv.writer(out)
+    for n, rows in enumerate(md_tables(md)):
+        if n:
+            w.writerow([])
+        for r in rows:
+            w.writerow([inline_plain(c) for c in r])
+    return "\ufeff" + out.getvalue()
 
 
 def inline_plain(t: str) -> str:
@@ -297,7 +339,54 @@ class _PDF:
         self.c.drawRightString(self.W - self.mr, 30, str(self.page))
         self.c.setFillGray(0)
 
+    def table(self, rows: list[list[str]]):
+        """A ruled table: columns sized by content, cells wrapped, header repeated on a new page."""
+        ncols = max(len(r) for r in rows)
+        rows = [r + [""] * (ncols - len(r)) for r in rows]
+        size, pad = 9.5, 4
+        total = self.W - self.ml - self.mr
+        weights = [min(40, max(6, max(len(inline_plain(r[c])) for r in rows))) for c in range(ncols)]
+        widths = [total * w / sum(weights) for w in weights]
+
+        def prepare(r, header):
+            return [(self._wrap(inline_plain(t), size, header, widths[c] - 2 * pad, is_rtl(t)), is_rtl(t))
+                    for c, t in enumerate(r)]
+
+        def draw(cells, header):
+            lead = 1.6 if any(rtl for _, rtl in cells) else 1.3
+            h = max(len(lines) for lines, _ in cells) * size * lead + 2 * pad
+            top, x = self.y, self.ml
+            for c, (lines, rtl) in enumerate(cells):
+                if header:
+                    self.c.setFillGray(0.92)
+                    self.c.rect(x, top - h, widths[c], h, stroke=0, fill=1)
+                    self.c.setFillGray(0)
+                self.c.setStrokeGray(0.6)
+                self.c.rect(x, top - h, widths[c], h, stroke=1, fill=0)
+                for j, (vis, w) in enumerate(lines):
+                    self.y = top - pad - size * (j * lead + 1)
+                    self._draw(vis, x + widths[c] - pad - w if rtl else x + pad, size, header)
+                x += widths[c]
+            self.y = top - h
+            return h
+
+        self.y -= 6
+        head = prepare(rows[0], True)
+        for ri, r in enumerate(rows):
+            cells = head if ri == 0 else prepare(r, False)
+            lead = 1.6 if any(rtl for _, rtl in cells) else 1.3
+            need = max(len(lines) for lines, _ in cells) * size * lead + 2 * pad
+            if self.y - need < self.mb:
+                self._new_page()
+                if ri:
+                    draw(head, True)
+            draw(cells, ri == 0)
+        self.y -= 8
+
     def block(self, kind: str, text: str, indent: int = 0):
+        if kind == "table":
+            self.table(json.loads(text))
+            return
         if kind == "hr":
             self.y -= 6
             self.c.setStrokeGray(0.75)
@@ -418,6 +507,21 @@ def markdown_docx(md: str, footer: str = "", cs_font: str = "Arial") -> bytes:
             r.font.size = Pt(13)
 
     for kind, text, indent in md_blocks(md):
+        if kind == "table":
+            rows = json.loads(text)
+            ncols = max(len(r) for r in rows)
+            tb = d.add_table(rows=len(rows), cols=ncols)
+            tb.style = "Table Grid"
+            for ri, row in enumerate(rows):
+                for ci in range(ncols):
+                    cell = row[ci] if ci < len(row) else ""
+                    p = tb.cell(ri, ci).paragraphs[0]
+                    r = p.add_run(inline_plain(cell))
+                    r.bold = ri == 0
+                    if is_rtl(cell):
+                        make_rtl(p, [r])
+            d.add_paragraph()
+            continue
         rtl = is_rtl(text)
         if kind in ("h1", "h2", "h3"):
             p = d.add_heading(level=int(kind[1]))

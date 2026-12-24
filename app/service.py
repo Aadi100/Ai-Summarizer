@@ -430,6 +430,30 @@ class Service:
             r["refs"] = r["refs"] or []
         return rows
 
+    def export_text(self, user: dict, fid: str, content: str, fmt: str, title: str = "") -> tuple[bytes, str, str]:
+        """Download one chat answer (Markdown, may contain tables) as PDF, Word, Markdown, text or CSV."""
+        f = self._file(user, fid)
+        md = (content or "").strip()[:100_000]
+        if not md:
+            raise UserError("Nothing to download")
+        stem = re.sub(r"[^\w\-]+", "_", Path(f["name"]).stem)[:60] or "answer"
+        footer = "Made with Radixyn · radixyn.com" if limits(user["effective_plan"])["watermark"] else ""
+        name = f"{stem}-answer"
+        if fmt == "md":
+            return md.encode(), f"{name}.md", "text/markdown"
+        if fmt == "txt":
+            return ex.inline_plain(md).encode(), f"{name}.txt", "text/plain"
+        if fmt == "csv":
+            if not ex.md_tables(md):
+                raise UserError("This answer has no table to save as CSV")
+            return ex.tables_csv(md).encode("utf-8"), f"{name}.csv", "text/csv"
+        if fmt == "pdf":
+            return ex.markdown_pdf(md, footer), f"{name}.pdf", "application/pdf"
+        if fmt == "docx":
+            return (ex.markdown_docx(md, footer), f"{name}.docx",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+        raise UserError("Unknown file type")
+
     def clear_chat(self, user: dict, fid: str) -> None:
         self._file(user, fid)
         self.db["chats"].delete_many({"file_id": fid, "user_id": user["id"]})

@@ -69,12 +69,28 @@ function refs(html) {
     r.startsWith("p.") ? `<span class="ts">${esc(r)}</span>` : `<a class="ts" data-t="${toSec(r)}" title="${t("Play from here")}">${icon("play")}${r}</a>`);
 }
 const inline = (t) => refs(esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>"));
+function tableRows(lines) {
+  return lines.map((l) => l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim()))
+    .filter((cells) => !cells.every((c) => !c || /^:?-{2,}:?$/.test(c)));
+}
+function tableHtml(rows) {
+  const cell = (tag, c) => `<${tag} ${dirAttr(c)}>${inline(c)}</${tag}>`;
+  return `<div class="md-table"><table><thead><tr>${rows[0].map((c) => cell("th", c)).join("")}</tr></thead><tbody>${rows.slice(1).map((r) => `<tr>${r.map((c) => cell("td", c)).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+const hasTable = (md) => /^\s*\|.*\|\s*$/m.test(md) && /^\s*\|?\s*:?-{2,}:?\s*\|/m.test(md);
 function markdown(text) {
   let out = "", list = null;
   const close = () => { if (list) { out += `</${list}>`; list = null; } };
-  for (const raw of String(text || "").split("\n")) {
-    const line = raw.trimEnd(); let m;
+  const all = String(text || "").split("\n");
+  for (let i = 0; i < all.length; i++) {
+    const line = all[i].trimEnd(); let m;
     if (!line.trim()) { close(); continue; }
+    if (line.trimStart().startsWith("|") && (line.match(/\|/g) || []).length >= 2) {
+      const tbl = [line];
+      while (i + 1 < all.length && all[i + 1].trimStart().startsWith("|")) tbl.push(all[++i].trimEnd());
+      const rows = tableRows(tbl);
+      if (rows.length) { close(); out += tableHtml(rows); continue; }
+    }
     if ((m = line.match(/^(#{1,6})\s+(.*)/))) { close(); const n = Math.min(4, m[1].length + 1); out += `<h${n} ${dirAttr(m[2])}>${inline(m[2])}</h${n}>`; }
     else if ((m = line.match(/^\s*[-*•]\s+(.*)/))) { if (list !== "ul") { close(); out += "<ul>"; list = "ul"; } out += `<li ${dirAttr(m[1])}>${inline(m[1])}</li>`; }
     else if ((m = line.match(/^\s*\d+[.)]\s+(.*)/))) { if (list !== "ol") { close(); out += "<ol>"; list = "ol"; } out += `<li ${dirAttr(m[1])}>${inline(m[1])}</li>`; }
@@ -764,11 +780,29 @@ document.addEventListener("click", (e) => {
 });
 
 /* ---------- chat ---------- */
+function bubbleActions(div, md) {
+  if (!md || state.shared) return;
+  const bar = document.createElement("div"); bar.className = "bub-actions";
+  bar.innerHTML = `<button data-a="copy">${t("Copy")}</button><button data-a="pdf">PDF</button><button data-a="docx">${t("Word")}</button>${hasTable(md) ? `<button data-a="csv">CSV</button>` : ""}`;
+  bar.onclick = async (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.a === "copy") return navigator.clipboard.writeText(md).then(() => toast(t("Copied"), "ok"));
+    try {
+      toast(t("Preparing your download…"));
+      const blob = await api(`/api/files/${state.file.id}/chat/export`, { method: "POST", body: { content: md, format: b.dataset.a } });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+      a.download = `${state.file.name.replace(/\.[^.]+$/, "")}-answer.${b.dataset.a}`;
+      document.body.appendChild(a); a.click(); a.remove();
+    } catch (err) { toast(err.message, "error"); }
+  };
+  div.appendChild(bar);
+}
 function addBubble(role, text) {
   const div = document.createElement("div");
   div.className = `bubble ${role}`;
   if (isRtl(text)) div.dir = "rtl";
   div.innerHTML = role === "assistant" ? markdown(text) : esc(text);
+  if (role === "assistant" && text) bubbleActions(div, text);
   $("#chatLog").appendChild(div);
   $("#chatLog").scrollTop = 1e9;
   return div;
@@ -780,7 +814,7 @@ async function loadChat() {
   log.innerHTML = "";
   if (!h.length) {
     const doc = state.file.kind === "doc";
-    const qs = (doc ? ["Explain the main idea simply", "What are the key definitions?"] : ["What did the teacher say about the exam?", "Explain the hardest part simply"]).map((q) => t(q))
+    const qs = (doc ? ["Explain the main idea simply", "What are the key definitions?"] : ["What did the teacher say about the exam?", "Explain the hardest part simply"]).concat(["Put the key points in a table"]).map((q) => t(q))
       .concat(LANG.code === "en" ? [doc ? "اس کا خلاصہ اردو میں بتائیں" : "اہم نکات اردو میں بتائیں"] : []);
     log.innerHTML = `<div class="stack" style="margin:auto 0 0"><p class="small subtle">${doc ? t("Answers come from this document, with the page they came from.") : t("Answers come from this lecture, with the time they came from.")}</p>
       <div class="suggest">${qs.map((q) => `<button ${dirAttr(q)}>${esc(q)}</button>`).join("")}</div></div>`;
@@ -799,7 +833,7 @@ function bindChat() {
     const lang = questionLang(q);
     try {
       const r = await api(`/api/files/${state.file.id}/chat`, { method: "POST", body: { message: q, lang } });
-      wait.dir = isRtl(r.answer) ? "rtl" : "auto"; wait.innerHTML = markdown(r.answer); refreshMe();
+      wait.dir = isRtl(r.answer) ? "rtl" : "auto"; wait.innerHTML = markdown(r.answer); bubbleActions(wait, r.answer); refreshMe();
     } catch (err) { wait.innerHTML = `<span style="color:var(--danger-text)">${esc(err.message)}</span>`; }
     $("#chatLog").scrollTop = 1e9;
   };

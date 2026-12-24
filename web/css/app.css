@@ -605,3 +605,15 @@ dialog { border: 1px solid var(--text); border-radius: var(--r-md); box-shadow: 
   .tabs { flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none; row-gap: 0; }
   .tabs .tab { padding: 0 var(--s-2); height: 42px; gap: 6px; }
 }
+
+/* tables and downloads in answers */
+.md-table { overflow-x: auto; margin: 6px 0; }
+.md-table table { border-collapse: collapse; width: 100%; font-size: var(--fs-xs); }
+.md-table th, .md-table td { border: 1px solid var(--border-strong); padding: 4px 8px; text-align: start; vertical-align: top; }
+.md-table th { background: var(--surface-sunken); font-weight: var(--fw-semibold); }
+.bubble.assistant:has(.md-table) { max-width: 100%; width: 100%; }
+.doc .md-table table { font-size: var(--fs-sm); }
+.bub-actions { display: flex; flex-wrap: wrap; gap: var(--s-1); margin-top: var(--s-2); }
+.bub-actions button { border: 1px solid var(--border-strong); background: transparent; color: var(--text-2); border-radius: var(--r-sm);
+  padding: 1px 8px; font-size: var(--fs-xs); cursor: pointer; }
+.bub-actions button:hover { background: var(--primary-soft); color: var(--text); }

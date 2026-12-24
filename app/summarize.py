@@ -194,6 +194,9 @@ class Summarizer:
     # ---- chat with the file ------------------------------------------------------------
     def chat(self, question: str, lang: str, segments: list[dict], history: list[dict], title: str = "",
              full_text_tokens: int = 30_000) -> dict:
+        if WIDE_REQUEST.search(question):
+            # "list all...", "a table of...", "compare...": the answer needs the whole file, not the 12 best-matching lines
+            full_text_tokens = max(full_text_tokens, self.single_pass_tokens * 4 // 5)
         lines = source_lines(segments)
         total = sum(estimate_tokens(ln) for ln in lines)
         if total <= full_text_tokens:
@@ -219,13 +222,17 @@ class Summarizer:
             mode = "search"
         hist = "\n".join(f"{m['role'].upper()}: {m['content'][:800]}" for m in history[-6:])
         system = SYSTEM
-        how = ("Answer the user's question from the source. Cite references like [12:34] or [p.3] after the facts you "
-               "use. If the source doesn't contain the answer, say so in one sentence, then give a brief general "
+        how = ("Do what the user asks, in the form they ask for: a Markdown table (header row, then |---| row), a "
+               "list, steps, a comparison, a short or long answer, a plan, a draft. Take the facts from the source and "
+               "cite references like [12:34] or [p.3] (in a table, add a 'Ref' column). When they ask for all of "
+               "something, go through the whole source and be complete. If they ask for a PDF, Word or Excel file, "
+               "write the content in that layout and say the Download buttons under your answer save it as PDF, Word "
+               "or CSV. If the source doesn't contain what they ask, say so in one sentence, then give a brief general "
                "answer clearly marked as not from the file.")
         prompt = (f"Title: {title}\n<source>\n" + "\n".join(context) + "\n</source>\n"
                   + (f"Earlier conversation:\n{hist}\n" if hist else "")
                   + _tail(lang, "chat", how) + "\nQUESTION: " + question)
-        r = self.llm.complete(system, prompt, max_tokens=1500)
+        r = self.llm.complete(system, prompt, max_tokens=4000)
         if mode == "search":
             r.tokens_in += tin
             r.tokens_out += tout
@@ -233,6 +240,12 @@ class Summarizer:
         cost = r.cost + (extra_cost if mode == "search" else 0.0)
         return {"answer": r.text.strip(), "refs": refs, "mode": mode, "model": r.model, "tokens_in": r.tokens_in,
                 "tokens_out": r.tokens_out, "cost": cost}
+
+
+WIDE_REQUEST = re.compile(
+    r"\b(table|tabular|all|every|each|list|compare|comparison|versus|vs|timeline|schedule|checklist|chart|csv|excel|"
+    r"spreadsheet|pdf|word|docx|report|outline|summari[sz]e|extract|total|how many|count)\b|جدول|تمام|ہر |فہرست|خلاصہ",
+    re.I)
 
 
 def strip_fences(t: str) -> str:

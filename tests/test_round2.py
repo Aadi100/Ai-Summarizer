@@ -193,3 +193,51 @@ def test_ocr_reads_only_scanned_pages_in_parallel(pdf, monkeypatch):
     assert all("--oem" in c for c in calls if c[0] == "tesseract")
     monkeypatch.setattr(ingest.shutil, "which", lambda n: None)
     assert ingest.ocr_pdf(pdf) is None                           # tools missing: the caller explains it
+
+
+TABLE_MD = ("Here are the dates.\n\n| Date | Event | Ref |\n|---|---|---|\n| 5 March | Exam | [p.2] |\n"
+            "| 12 March | Results, **final** | [p.3] |\n| ٥ مارچ | امتحان | [p.1] |\n\nDone.")
+
+
+def test_markdown_tables_to_pdf_word_csv():
+    import io
+    import docx
+    from app import export as ex
+    kinds = [k for k, _, _ in ex.md_blocks(TABLE_MD)]
+    assert kinds == ["p", "table", "p"]
+    assert ex.md_tables(TABLE_MD)[0][0] == ["Date", "Event", "Ref"] and len(ex.md_tables(TABLE_MD)[0]) == 4
+    assert ex.markdown_pdf(TABLE_MD, "footer").startswith(b"%PDF")
+    d = docx.Document(io.BytesIO(ex.markdown_docx(TABLE_MD)))
+    assert len(d.tables) == 1 and d.tables[0].cell(0, 0).text == "Date" and d.tables[0].cell(2, 1).text == "Results, final"
+    csv_text = ex.tables_csv(TABLE_MD)
+    assert csv_text.startswith("\ufeffDate,Event,Ref") and "12 March" in csv_text
+    long = "| a | b |\n|---|---|\n" + "\n".join(f"| row {i} with some words in it | {i} |" for i in range(200))
+    assert ex.markdown_pdf(long).startswith(b"%PDF")            # a table longer than a page
+
+
+def test_chat_answer_downloads(svc, pdf):
+    from app.main import create_app
+    c = TestClient(create_app(svc))
+    tok = c.post("/api/auth/signup", json={"email": "dl@x.com", "password": "password1"}).json()["token"]
+    h = {"Authorization": f"Bearer {tok}"}
+    fid = c.post("/api/files", headers=h, files={"file": ("c.pdf", pdf.open("rb"), "application/pdf")},
+                 data={"formats": ""}).json()["file"]["id"]
+    drain(svc)
+    url = f"/api/files/{fid}/chat/export"
+    for fmt, magic in (("pdf", b"%PDF"), ("docx", b"PK"), ("csv", b"\xef\xbb\xbfDate"), ("md", b"Here")):
+        r = c.post(url, headers=h, json={"content": TABLE_MD, "format": fmt})
+        assert r.status_code == 200 and r.content.startswith(magic), (fmt, r.status_code)
+    assert c.post(url, headers=h, json={"content": "no table here", "format": "csv"}).status_code == 400
+    assert c.post(url, headers=h, json={"content": "x", "format": "exe"}).status_code == 400
+    other = c.post("/api/auth/signup", json={"email": "dl2@x.com", "password": "password1"}).json()["token"]
+    assert c.post(url, headers={"Authorization": f"Bearer {other}"}, json={"content": "x", "format": "pdf"}).status_code == 404
+
+
+def test_chat_reads_whole_file_for_wide_requests():
+    from app.llm import Mock
+    from app.summarize import Summarizer
+    segs = [{"start": i * 20.0, "end": i * 20.0 + 19, "text": f"Sentence {i} about topic {i % 7} and more words here."}
+            for i in range(2500)]                                    # about 40k tokens: too big for the 30k default
+    narrow = Summarizer(Mock()).chat("what is topic 3?", "en", segs, [], title="t")
+    wide = Summarizer(Mock()).chat("make a table of every topic", "en", segs, [], title="t")
+    assert narrow["mode"] == "search" and wide["mode"] == "full"

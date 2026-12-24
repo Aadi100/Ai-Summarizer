@@ -186,6 +186,11 @@ def create_app(svc: Service | None = None) -> FastAPI:
     def chat(fid: str, message: str = Body(...), lang: str = Body("en"), u: dict = Depends(user)):
         return S().chat(u, fid, message, lang)
 
+    @app.post("/api/files/{fid}/chat/export")
+    def chat_export(fid: str, content: str = Body(...), format: str = Body("pdf"), u: dict = Depends(user)):
+        data, name, mime = S().export_text(u, fid, content, format)
+        return Response(data, media_type=mime, headers={"Content-Disposition": f"attachment; filename=\"{name}\""})
+
     @app.delete("/api/files/{fid}/chat")
     def chat_clear(fid: str, u: dict = Depends(user)):
         S().clear_chat(u, fid)
