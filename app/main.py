@@ -263,19 +263,6 @@ def create_app(svc: Service | None = None) -> FastAPI:
     def status(_: dict = Depends(admin)):
         return S().health()
 
-    @app.post("/api/files/{fid}/extracts")
-    def extract(fid: str, query: str = Body(...), lang: str = Body("en"), u: dict = Depends(user)):
-        return S().extract(u, fid, query, lang)
-
-    @app.get("/api/files/{fid}/extracts")
-    def extracts(fid: str, u: dict = Depends(user)):
-        return S().list_extracts(u, fid)
-
-    @app.delete("/api/files/{fid}/extracts/{eid}")
-    def delete_extract(fid: str, eid: str, u: dict = Depends(user)):
-        S().delete_extract(u, fid, eid)
-        return {"ok": True}
-
     @app.get("/api/admin/stats")
     def stats(_: dict = Depends(admin)):
         return S().stats()

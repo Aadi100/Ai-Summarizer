@@ -191,52 +191,6 @@ class Summarizer:
         return {"fmt": fmt, "lang": lang, "data": data, "model": r.model, "tokens_in": tin, "tokens_out": tout,
                 "cost": cost}
 
-    # ---- extract only what the user asked for ------------------------------------------
-    def extract(self, request: str, lang: str, segments: list[dict], title: str = "",
-                duration: float | None = None) -> dict:
-        """Scan the whole file for exactly what was asked (dates, definitions, a topic...). Long files are done in parts."""
-        lines = source_lines(segments)
-        if not lines:
-            raise LLMError("There's no text in this file to search.")
-        total = sum(estimate_tokens(ln) for ln in lines)
-        chunks = [lines] if total <= self.single_pass_tokens else chunk_lines(lines, self.chunk_tokens)
-        system = SYSTEM
-        items, seen = [], set()
-        tin = tout = 0
-        cost = 0.0
-        model = ""
-        for i, chunk in enumerate(chunks):
-            part = f"This is part {i + 1} of {len(chunks)} of a long file. " if len(chunks) > 1 else ""
-            task = ("Extract ONLY what the user asks for from the source. " + part +
-                    'Return JSON {"items": [{"text": one extracted item with its exact numbers, dates, names and '
-                    'wording, "ref": the source reference like 12:34 or p.3}]}. Every item must be supported by the '
-                    "source. Never invent or guess. If nothing in the source matches, return {\"items\": []}. Keep the "
-                    "order of the source and don't repeat items.")
-            prompt = ((f"Title of the file: {title}\n" if title else "")
-                      + "Every source line starts with its reference in square brackets.\n<source>\n"
-                      + "\n".join(chunk) + "\n</source>\n" + _tail(lang, "extract", task)
-                      + f"\nUSER REQUEST: {request}")
-            res = self.llm.complete(system, prompt, json_mode=True, max_tokens=6000)
-            try:
-                data = parse_json(res.text)
-            except LLMError:
-                retry = self.llm.complete(system, prompt + "\n\nYour last answer wasn't valid JSON. Return only the "
-                                          "JSON object.", json_mode=True, max_tokens=6000)
-                retry.tokens_in += res.tokens_in
-                retry.tokens_out += res.tokens_out
-                res, data = retry, parse_json(retry.text)
-            tin, tout, cost, model = tin + res.tokens_in, tout + res.tokens_out, cost + res.cost, res.model
-            raw = data.get("items", data if isinstance(data, list) else []) if isinstance(data, (dict, list)) else []
-            for it in raw:
-                if not isinstance(it, dict):
-                    continue
-                text = str(it.get("text") or it.get("a") or "").strip()
-                key = re.sub(r"\W+", " ", text.lower()).strip()
-                if text and key not in seen:
-                    seen.add(key)
-                    items.append({"text": text[:1500], "ref": _ref_ok(it.get("ref"), duration)})
-        return {"items": items[:500], "model": model, "tokens_in": tin, "tokens_out": tout, "cost": cost}
-
     # ---- chat with the file ------------------------------------------------------------
     def chat(self, question: str, lang: str, segments: list[dict], history: list[dict], title: str = "",
              full_text_tokens: int = 30_000) -> dict:

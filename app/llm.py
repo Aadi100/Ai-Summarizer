@@ -182,8 +182,6 @@ class Mock(LLM):
                                        "answer": 0, "explain": say(s[:60]), "ref": r} for r, s in sents[:5]]}
             elif fmt == "mindmap":
                 data = {"root": "Topic", "children": [{"label": s[:30], "children": []} for _, s in sents[:4]]}
-            elif fmt == "extract":
-                data = {"items": [{"text": s[:120], "ref": r} for r, s in sents[:5]]}
             else:  # flashcards, qa
                 data = {"items": [{"q": say(f"What does the source say at {r}?"), "a": say(s[:120]), "ref": r}
                                   for r, s in sents[:8]]}

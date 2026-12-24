@@ -247,13 +247,5 @@
 "Free to start · notes in {n} languages": "বিনামূল্যে শুরু · {n}টি ভাষায় নোট",
 "Notes in English, Urdu, Hindi, Arabic and more, with PDF and Word files that keep every script joined and in the right direction.": "ইংরেজি, উর্দু, হিন্দি, আরবি ও আরও অনেক ভাষায় নোট, এমন PDF ও Word ফাইলসহ যেখানে প্রতিটি লিপি জোড়া লাগানো ও সঠিক দিকে থাকে।",
 "Your language, done right": "আপনার ভাষায়, ঠিকঠাক",
-"Views so far: {n}": "এ পর্যন্ত {n} বার দেখা হয়েছে",
-"Extract": "বের করুন",
-"Describe what you want from this file": "এই ফাইল থেকে আপনি কী চান তা লিখুন",
-"For example: all dates and deadlines, every definition, or only what was said about chapter 3.": "যেমন: সব তারিখ ও শেষ সময়, প্রতিটি সংজ্ঞা, অথবা শুধু অধ্যায় ৩ সম্পর্কে যা বলা হয়েছে।",
-"Searches the whole file and uses 1 AI note.": "পুরো ফাইলে খোঁজে এবং ১টি এআই নোট খরচ হয়।",
-"Nothing matching that was found in this file.": "এই ফাইলে এর সঙ্গে মেলে এমন কিছু পাওয়া যায়নি।",
-"{n} found": "{n}টি পাওয়া গেছে",
-"Earlier requests": "আগের অনুরোধ",
-"Extracting…": "বের করা হচ্ছে…"
+"Views so far: {n}": "এ পর্যন্ত {n} বার দেখা হয়েছে"
 }

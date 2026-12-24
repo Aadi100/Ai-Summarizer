@@ -19,6 +19,20 @@ class ASRError(Exception):
     pass
 
 
+MAX_SAMPLES_IN_RAM = 3 * 3600   # seconds of audio held in memory as samples (about 700 MB); longer goes by file path
+
+
+def load_wav(path: Path):
+    """The converted 16 kHz mono WAV as float32 samples. Reading it here (the app made the file itself) means
+    Whisper doesn't decode it again, and it doesn't depend on the PyAV version installed on the server."""
+    import numpy as np
+
+    with wave.open(str(path)) as w:
+        if w.getframerate() != 16000 or w.getnchannels() != 1 or w.getsampwidth() != 2:
+            return None
+        return np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768.0
+
+
 class WhisperASR:
     name = "whisper"
 
@@ -46,14 +60,23 @@ class WhisperASR:
         lang = None if language in ("", "auto") else language
         size = self.s.asr_model_urdu if lang == "ur" else self.s.asr_model
         model = self._model(size)
+        audio = load_wav(wav) if (not duration or duration <= MAX_SAMPLES_IN_RAM) else None
+        source = audio if audio is not None else str(wav)
         if lang is None:
             # Urdu speech is often detected as Hindi and then written in Devanagari script. Radixyn users
             # read Urdu script, so treat Hindi as Urdu (switch off with RSUM_HINDI_AS_URDU=0).
             try:
-                from faster_whisper.audio import decode_audio
+                if audio is None:
+                    from faster_whisper.audio import decode_audio
 
-                audio = decode_audio(str(wav), sampling_rate=16000)[: 16000 * 30]
-                det, prob, _ = model.detect_language(audio)
+                    sample = decode_audio(str(wav), sampling_rate=16000)[: 16000 * 90]
+                else:
+                    sample = audio
+                try:
+                    # look at up to three stretches of real speech: lectures often start with silence or greetings
+                    det, prob, _ = model.detect_language(sample, vad_filter=True, language_detection_segments=3)
+                except TypeError:  # older faster-whisper
+                    det, prob, _ = model.detect_language(sample[: 16000 * 30])
                 if det == "hi" and os.environ.get("RSUM_HINDI_AS_URDU", "1") == "1":
                     det = "ur"
                 if det == "ur" and self.s.asr_model_urdu != size:
@@ -71,9 +94,9 @@ class WhisperASR:
             from faster_whisper import BatchedInferencePipeline
 
             segs_iter, info = BatchedInferencePipeline(model=model).transcribe(
-                str(wav), batch_size=self.s.asr_batch, **kw)
+                source, batch_size=self.s.asr_batch, **kw)
         else:
-            segs_iter, info = model.transcribe(str(wav), **kw)
+            segs_iter, info = model.transcribe(source, **kw)
         segs = []
         for seg in segs_iter:
             t = seg.text.strip()
@@ -81,6 +104,7 @@ class WhisperASR:
                 segs.append({"start": round(seg.start, 2), "end": round(seg.end, 2), "text": t})
                 if duration:
                     progress(min(0.99, seg.end / duration), "Transcribing")
+        del audio, source
         return {"language": info.language or lang or "", "segments": segs, "engine": f"whisper-{size}"}
 
 

@@ -5,9 +5,11 @@ Only files the user uploads are processed. There is no downloading from links on
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 AUDIO_EXT = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".flac", ".wma", ".amr", ".3gp", ".weba"}
@@ -200,18 +202,60 @@ def read_text_file(path: Path, ext: str) -> tuple[list[dict], int]:
     return segs, max(1, chars // 3000 + 1)
 
 
-def ocr_pdf(path: Path, lang: str = "eng+urd", timeout: int = 1800) -> list[dict] | None:
-    """Optional OCR for scanned PDFs when `pdftoppm` and `tesseract` are installed on the server."""
-    if not (shutil.which("tesseract") and shutil.which("pdftoppm")):
+def ocr_available() -> bool:
+    return bool(shutil.which("tesseract") and shutil.which("pdftoppm"))
+
+
+def ocr_pdf(path: Path, lang: str = "eng+urd", timeout: int = 1800, skip_pages=frozenset(),
+            progress=None) -> list[dict] | None:
+    """OCR for scanned PDFs (needs `tesseract` and `pdftoppm`). Returns None when they aren't installed.
+
+    One page at a time is rendered to a small temporary image and read, several pages in parallel (about one per
+    CPU core, at most 4; RSUM_OCR_WORKERS changes it), so a long scan neither fills the disk nor leaves cores idle.
+    Pages in `skip_pages` already have real text and are not read. RSUM_OCR_DPI (default 300) trades speed for
+    accuracy; progress(fraction) is called as pages finish."""
+    if not ocr_available():
         return None
+    import concurrent.futures as cf
     import tempfile
 
-    with tempfile.TemporaryDirectory() as td:
-        subprocess.run(["pdftoppm", "-r", "200", "-gray", "-png", str(path), f"{td}/p"], check=True, timeout=timeout)
-        segs = []
-        for img in sorted(Path(td).glob("p-*.png")):
-            page = int(img.stem.split("-")[-1])
-            out = subprocess.run(["tesseract", str(img), "-", "-l", lang], capture_output=True, timeout=300,
-                                 text=True)
-            segs.extend(_paragraphs(_clean(out.stdout), page))
-        return segs
+    import pypdfium2 as pdfium
+
+    dpi = int(os.environ.get("RSUM_OCR_DPI", "300"))
+    workers = max(1, int(os.environ.get("RSUM_OCR_WORKERS", min(4, os.cpu_count() or 2))))
+    pdf = pdfium.PdfDocument(str(path))
+    total = len(pdf)
+    pdf.close()
+    todo = [p for p in range(1, total + 1) if p not in skip_pages]
+    env = {**os.environ, "OMP_THREAD_LIMIT": "1"}   # one thread per tesseract; the parallelism is across pages
+
+    def one(page: int, td: str) -> list[dict]:
+        base = Path(td) / f"p{page}"
+        png = base.with_suffix(".png")
+        try:
+            subprocess.run(["pdftoppm", "-r", str(dpi), "-gray", "-f", str(page), "-l", str(page), "-singlefile",
+                            "-png", str(path), str(base)], check=True, timeout=180, capture_output=True)
+            out = subprocess.run(["tesseract", str(png), "-", "-l", lang, "--oem", "1", "--psm", "3"],
+                                 capture_output=True, timeout=300, text=True, encoding="utf-8", errors="replace",
+                                 env=env)
+            return _paragraphs(_clean(out.stdout), page)
+        except (subprocess.SubprocessError, OSError):
+            return []   # one bad page must not lose the whole file
+        finally:
+            png.unlink(missing_ok=True)
+
+    segs: list[dict] = []
+    done, t0 = 0, time.time()
+    with tempfile.TemporaryDirectory() as td, cf.ThreadPoolExecutor(workers) as pool:
+        futures = [pool.submit(one, p, td) for p in todo]
+        try:
+            for fut in cf.as_completed(futures, timeout=timeout):
+                segs.extend(fut.result())
+                done += 1
+                if progress:
+                    progress(done / len(todo))
+        except cf.TimeoutError:
+            for fut in futures:
+                fut.cancel()
+    segs.sort(key=lambda s: s["page"])
+    return segs

@@ -247,13 +247,5 @@
 "Free to start · notes in {n} languages": "Gratis para empezar · apuntes en {n} idiomas",
 "Notes in English, Urdu, Hindi, Arabic and more, with PDF and Word files that keep every script joined and in the right direction.": "Apuntes en inglés, urdu, hindi, árabe y más, con archivos PDF y Word que mantienen cada escritura bien unida y en la dirección correcta.",
 "Your language, done right": "Tu idioma, bien hecho",
-"Views so far: {n}": "Vistas hasta ahora: {n}",
-"Extract": "Extraer",
-"Describe what you want from this file": "Describe lo que quieres de este archivo",
-"For example: all dates and deadlines, every definition, or only what was said about chapter 3.": "Por ejemplo: todas las fechas y plazos, cada definición, o solo lo que se dijo sobre el capítulo 3.",
-"Searches the whole file and uses 1 AI note.": "Busca en todo el archivo y usa 1 nota de IA.",
-"Nothing matching that was found in this file.": "No se encontró nada que coincida en este archivo.",
-"{n} found": "{n} encontrados",
-"Earlier requests": "Solicitudes anteriores",
-"Extracting…": "Extrayendo…"
+"Views so far: {n}": "Vistas hasta ahora: {n}"
 }

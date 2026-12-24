@@ -137,39 +137,59 @@ def test_pdf_in_hindi_bengali_arabic_and_script_detection():
     assert ex.format_title("quiz", "es") == "Cuestionario tipo test"
 
 
-def test_extract_only_what_was_asked(svc, pdf):
-    from app.service import UserError
-    u = svc.acc.user(svc.acc.signup("ex@x.com", "password1")["id"])
-    fid = svc.upload(u, "c.pdf", pdf.open("rb"), "auto", "en", [])["file"]["id"]
-    drain(svc)
-    before = svc.usage_summary(u)["ai_actions"]["used"]
-    r = svc.extract(u, fid, "  all   the dates ", "en")
-    assert r["query"] == "all the dates" and r["items"] and {"text", "ref"} <= set(r["items"][0])
-    assert svc.usage_summary(u)["ai_actions"]["used"] == before + 1
-    assert [e["id"] for e in svc.list_extracts(u, fid)] == [r["id"]]
-    assert svc.file_info(u, fid, full=True)["extracts"][0]["id"] == r["id"]
-    with pytest.raises(UserError):
-        svc.extract(u, fid, "x")                       # too short
-    other = svc.acc.user(svc.acc.signup("ex2@x.com", "password1")["id"])
-    with pytest.raises(UserError):
-        svc.extract(other, fid, "all dates")           # someone else's file
-    svc.delete_extract(u, fid, r["id"])
-    assert svc.list_extracts(u, fid) == []
-    svc.extract(u, fid, "definitions")
-    svc.delete_file(u, fid)
-    assert svc.db["extracts"].count_documents({"file_id": fid}) == 0
+def test_whisper_gets_samples_not_a_file_path(settings, tmp_path, monkeypatch):
+    """The converted WAV is read here and handed to Whisper as samples (no PyAV decode that can break on a server)."""
+    import types
+    import wave
+
+    import numpy as np
+    from app.asr import WhisperASR, load_wav
+    wav = tmp_path / "a.wav"
+    with wave.open(str(wav), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(b"\x00\x10" * 16000 * 3)
+    assert load_wav(wav).dtype == np.float32 and len(load_wav(wav)) == 48000
+    seen = {}
+
+    class FakeModel:
+        def detect_language(self, audio, **kw):
+            seen["detect"] = type(audio)
+            return "en", 0.9, None
+
+        def transcribe(self, audio, **kw):
+            seen["transcribe"] = type(audio)
+            return iter([types.SimpleNamespace(start=0, end=1, text=" hello ")]), types.SimpleNamespace(language="en")
+
+    settings.asr_batch = 0
+    asr = WhisperASR(settings)
+    monkeypatch.setattr(asr, "_model", lambda size: FakeModel())
+    r = asr.transcribe(wav, "auto", 3, lambda f, m="": None)
+    assert seen == {"detect": np.ndarray, "transcribe": np.ndarray}
+    assert r["segments"] == [{"start": 0, "end": 1, "text": "hello"}] and r["language"] == "en"
 
 
-def test_extract_api(svc, pdf):
-    from app.main import create_app
-    c = TestClient(create_app(svc))
-    tok = c.post("/api/auth/signup", json={"email": "exa@x.com", "password": "password1"}).json()["token"]
-    h = {"Authorization": f"Bearer {tok}"}
-    fid = c.post("/api/files", headers=h, files={"file": ("c.pdf", pdf.open("rb"), "application/pdf")},
-                 data={"formats": ""}).json()["file"]["id"]
-    drain(svc)
-    r = c.post(f"/api/files/{fid}/extracts", headers=h, json={"query": "every definition", "lang": "en"})
-    assert r.status_code == 200 and r.json()["items"]
-    assert len(c.get(f"/api/files/{fid}/extracts", headers=h).json()) == 1
-    assert c.delete(f"/api/files/{fid}/extracts/{r.json()['id']}", headers=h).status_code == 200
-    assert c.get(f"/api/files/{fid}/extracts", headers=h).json() == []
+def test_ocr_reads_only_scanned_pages_in_parallel(pdf, monkeypatch):
+    import subprocess
+    from pathlib import Path
+    from app import ingest
+    monkeypatch.setattr(ingest.shutil, "which", lambda n: "/x/" + n)
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append(cmd)
+        if cmd[0] == "pdftoppm":
+            Path(cmd[-1] + ".png").write_bytes(b"png")
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        page = int(Path(cmd[1]).stem[1:])
+        return subprocess.CompletedProcess(cmd, 0, f"Scanned text on page {page} is long enough to keep.\n", "")
+
+    monkeypatch.setattr(ingest.subprocess, "run", fake_run)
+    seen = []
+    segs = ingest.ocr_pdf(pdf, skip_pages={2}, progress=seen.append)
+    assert [s["page"] for s in segs] == [1, 3] and seen[-1] == 1.0
+    assert sum(c[0] == "pdftoppm" for c in calls) == 2          # page 2 already had text: not rendered
+    assert all("--oem" in c for c in calls if c[0] == "tesseract")
+    monkeypatch.setattr(ingest.shutil, "which", lambda n: None)
+    assert ingest.ocr_pdf(pdf) is None                           # tools missing: the caller explains it

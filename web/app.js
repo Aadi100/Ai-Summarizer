@@ -598,15 +598,14 @@ function renderTabs() {
   if (ro && !availableLangs(f).includes(state.lang) && availableLangs(f).length) state.lang = availableLangs(f)[0];
   let tabs = Object.keys(FMT).filter((k) => !ro || f.outputs.some((o) => o.fmt === k && o.lang === state.lang));
   if (!ro || f.transcript) tabs.push("transcript");
-  if (!ro) tabs.push("extract");
   if (!state.tab || !tabs.includes(state.tab)) {
     const firstMade = f.outputs.find((o) => o.lang === state.lang);
     state.tab = firstMade ? firstMade.fmt : tabs[0];
   }
-  const title = (k) => (k === "extract" ? t("Extract") : k === "transcript" ? (f.kind === "doc" ? t("Full text") : t("Transcript")) : t(state.opts.formats[k]));
-  const mark = (k) => (k === "transcript" || k === "extract" ? "" : f.outputs.some((o) => o.fmt === k && o.lang === state.lang) ? `<span class="ready" aria-label="made"></span>`
+  const title = (k) => (k === "transcript" ? (f.kind === "doc" ? t("Full text") : t("Transcript")) : t(state.opts.formats[k]));
+  const mark = (k) => (k === "transcript" ? "" : f.outputs.some((o) => o.fmt === k && o.lang === state.lang) ? `<span class="ready" aria-label="made"></span>`
     : f.jobs.some((j) => j.params.fmt === k && j.params.lang === state.lang && ["queued", "running"].includes(j.status)) ? icon("loader-circle", "spin") : "");
-  $("#tabs").innerHTML = tabs.map((k) => `<button class="tab" role="tab" aria-selected="${k === state.tab}" data-k="${k}">${icon(k === "extract" ? "search" : k === "transcript" ? (f.kind === "doc" ? "file-text" : "audio-lines") : FMT[k].icon)}${esc(title(k))}${mark(k)}</button>`).join("");
+  $("#tabs").innerHTML = tabs.map((k) => `<button class="tab" role="tab" aria-selected="${k === state.tab}" data-k="${k}">${icon(k === "transcript" ? (f.kind === "doc" ? "file-text" : "audio-lines") : FMT[k].icon)}${esc(title(k))}${mark(k)}</button>`).join("");
   $$("#tabs .tab").forEach((b) => (b.onclick = () => { state.tab = b.dataset.k; renderTabs(); }));
   const active = $("#tabs .tab[aria-selected=true]"); if (active) active.scrollIntoView({ block: "nearest", inline: "nearest" });
   renderOut();
@@ -640,7 +639,6 @@ function renderOut() {
   const cp = $("#copyOut"); if (cp) cp.onclick = () => copyOut(k, out);
   const body = $("#outBody");
   if (k === "transcript") { body.innerHTML = transcriptHtml(f); return; }
-  if (k === "extract") { renderExtract(body); return; }
   if (!out) {
     if (job && ["queued", "running"].includes(job.status)) {
       body.innerHTML = `<div class="generate"><div class="empty-icon" style="width:48px;height:48px;border-radius:14px;display:grid;place-items:center;margin:0 auto;background:var(--primary-soft);color:var(--primary-text)">${icon("loader-circle", "spin icon-lg")}</div>
@@ -670,54 +668,6 @@ function renderOut() {
     body.innerHTML = `<div class="mindmap"><ul class="mm-tree"><li><span class="mm-node mm-root" ${dirAttr(d.root)}>${esc(d.root || f.name)}</span>${walk(d.children || [], 1)}</li></ul></div>`;
   }
   $$(".flash", body).forEach((c) => (c.onclick = (e) => { if (!e.target.closest(".ts")) c.classList.toggle("flipped"); }));
-}
-
-/* ---------- extract: only the data you ask for ---------- */
-function exCard(e) {
-  const items = e.items || [];
-  return `<section class="ex-card" data-id="${esc(e.id)}"><div class="ex-head"><div class="ex-q" ${dirAttr(e.query)}>${esc(e.query)}</div>
-    <div class="row"><span class="xs subtle">${t("{n} found", { n: items.length })}</span><span class="spacer"></span>
-      ${items.length ? `<button class="btn btn-ghost btn-sm" data-ex="copy">${icon("copy", "icon-sm")} ${t("Copy")}</button><button class="btn btn-ghost btn-sm" data-ex="csv">${icon("download", "icon-sm")} CSV</button>` : ""}
-      <button class="btn btn-ghost btn-sm" data-ex="del">${icon("trash-2", "icon-sm")} ${t("Delete")}</button></div></div>
-    ${items.length ? `<ol class="ex-items">${items.map((i) => `<li ${dirAttr(i.text)}><span>${inline(i.text)}</span>${i.ref ? " " + refs(`[${esc(i.ref)}]`) : ""}</li>`).join("")}</ol>`
-      : `<p class="muted">${t("Nothing matching that was found in this file.")}</p>`}</section>`;
-}
-function renderExtract(body) {
-  const f = state.file;
-  f.extracts = f.extracts || [];
-  body.innerHTML = `<div class="extract"><form id="exForm" class="stack">
-      <label class="label" for="exQ">${t("Describe what you want from this file")}</label>
-      <textarea class="input" id="exQ" rows="3" maxlength="500" placeholder="${esc(t("For example: all dates and deadlines, every definition, or only what was said about chapter 3."))}"></textarea>
-      <div class="row"><button class="btn btn-primary" id="exGo" type="submit">${t("Extract")}</button><span class="xs subtle">${t("Searches the whole file and uses 1 AI note.")}</span></div></form>
-    <div id="exList">${f.extracts.length ? `<h3 class="ex-title">${t("Earlier requests")}</h3>` : ""}${f.extracts.map(exCard).join("")}</div></div>`;
-  $("#exForm").onsubmit = async (ev) => {
-    ev.preventDefault();
-    const q = $("#exQ").value.trim(); if (q.length < 3) return $("#exQ").focus();
-    const btn = $("#exGo"); btn.disabled = true; btn.innerHTML = `${icon("loader-circle", "spin")} ${t("Extracting…")}`;
-    try {
-      const r = await api(`/api/files/${f.id}/extracts`, { method: "POST", body: { query: q, lang: state.lang || "en" } });
-      f.extracts.unshift(r); refreshMe(); renderExtract(body);
-    } catch (e) {
-      btn.disabled = false; btn.textContent = t("Extract");
-      if (e.status === 402) { if (await confirmDialog({ title: t("You've used this month's allowance"), body: e.message, ok: t("See plans") })) location.hash = "#/account"; }
-      else toast(e.message, "error");
-    }
-  };
-  $$(".ex-card", body).forEach((card) => {
-    const e = f.extracts.find((x) => x.id === card.dataset.id), texts = (e.items || []).map((i) => i.text);
-    $$("[data-ex]", card).forEach((b) => (b.onclick = async () => {
-      if (b.dataset.ex === "copy") navigator.clipboard.writeText(texts.join("\n")).then(() => toast(t("Copied"), "ok"));
-      else if (b.dataset.ex === "csv") {
-        const q = (v) => '"' + String(v).replace(/"/g, '""') + '"';
-        const csv = "\ufefftext,reference\n" + e.items.map((i) => q(i.text) + "," + q(i.ref || "")).join("\n");
-        const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-        a.download = `${f.name.replace(/\.[^.]+$/, "")}-extract.csv`; document.body.appendChild(a); a.click(); a.remove();
-      } else {
-        try { await api(`/api/files/${f.id}/extracts/${e.id}`, { method: "DELETE" }); f.extracts = f.extracts.filter((x) => x.id !== e.id); renderExtract(body); }
-        catch (err) { toast(err.message, "error"); }
-      }
-    }));
-  });
 }
 
 function transcriptHtml(f) {

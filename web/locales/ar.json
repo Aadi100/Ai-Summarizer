@@ -247,13 +247,5 @@
 "Free to start · notes in {n} languages": "ابدأ مجانًا · ملاحظات بـ{n} لغة",
 "Notes in English, Urdu, Hindi, Arabic and more, with PDF and Word files that keep every script joined and in the right direction.": "ملاحظات بالإنجليزية والأردية والهندية والعربية وغيرها، مع ملفات PDF وWord تحافظ على اتصال الحروف واتجاه الكتابة الصحيح.",
 "Your language, done right": "لغتك كما يجب",
-"Views so far: {n}": "عدد المشاهدات حتى الآن: {n}",
-"Extract": "استخراج",
-"Describe what you want from this file": "صف ما تريده من هذا الملف",
-"For example: all dates and deadlines, every definition, or only what was said about chapter 3.": "مثال: كل التواريخ والمواعيد النهائية، كل تعريف، أو فقط ما قيل عن الفصل 3.",
-"Searches the whole file and uses 1 AI note.": "يبحث في الملف كله ويستخدم ملاحظة ذكاء اصطناعي واحدة.",
-"Nothing matching that was found in this file.": "لم يُعثر في هذا الملف على ما يطابق طلبك.",
-"{n} found": "تم العثور على {n}",
-"Earlier requests": "الطلبات السابقة",
-"Extracting…": "جارٍ الاستخراج…"
+"Views so far: {n}": "عدد المشاهدات حتى الآن: {n}"
 }

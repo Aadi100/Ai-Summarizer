@@ -86,7 +86,7 @@ class Service:
         """AI money spent since midnight UTC (summaries + chat + cloud transcription), in USD."""
         t = time.time()
         start = t - t % 86400
-        return sum(total(self.db[tbl], {"created": {"$gte": start}}, "cost") for tbl in ("outputs", "chats", "transcripts", "extracts"))
+        return sum(total(self.db[tbl], {"created": {"$gte": start}}, "cost") for tbl in ("outputs", "chats", "transcripts"))
 
     def _check_budget(self) -> None:
         if self.s.daily_ai_budget and self.spend_today() >= self.s.daily_ai_budget:
@@ -202,12 +202,16 @@ class Service:
                 segs, pages, empty = ingest.read_pdf(path, lim["max_doc_pages"])
                 if pages and empty / pages > 0.5:
                     progress(0.2, "Reading scanned pages")
-                    ocr = ingest.ocr_pdf(path)
+                    # pages that already have real text keep it; only the scanned pages are read with OCR
+                    ocr = ingest.ocr_pdf(path, skip_pages={s["page"] for s in segs},
+                                         progress=lambda fr: progress(0.2 + 0.6 * fr, "Reading scanned pages"))
                     if ocr:
-                        segs = ocr
+                        segs = sorted(segs + ocr, key=lambda s: s["page"])
                     elif not segs:
-                        raise ingest.IngestError("This PDF is scanned images with no text. Scanned PDFs need OCR, "
-                                                 "which isn't set up on the server yet.")
+                        raise ingest.IngestError(
+                            "This PDF is scanned images with no text. Scanned PDFs need OCR, which isn't set up on "
+                            "the server yet." if ocr is None else
+                            "No readable text was found in this scanned PDF. Try a clearer scan.")
             elif f["ext"] == ".docx":
                 segs, pages = ingest.read_docx(path)
             elif f["ext"] == ".pptx":
@@ -316,7 +320,6 @@ class Service:
             info["transcript"] = {"engine": t["engine"], "language": t["language"], "seconds": t["seconds"],
                                   "segments": t["segments"]} if t else None
             info["outputs"] = [self._out(o) for o in many(self.db["outputs"], {"file_id": fid}, [("created", 1)])]
-            info["extracts"] = self.list_extracts(user, fid)
             info["jobs"] = [self.q.get(j["id"]) for j in many(
                 self.db["jobs"], {"file_id": fid, "type": "summary", "status": {"$in": ["queued", "running", "failed"]}},
                 [("created", 1)])]
@@ -338,7 +341,7 @@ class Service:
             self.q.cancel(j["id"], f["user_id"])
         if f["path"]:
             Path(f["path"]).unlink(missing_ok=True)
-        for col in ("transcripts", "outputs", "chats", "extracts"):
+        for col in ("transcripts", "outputs", "chats"):
             self.db[col].delete_many({"file_id": fid})
         self.db["shares"].update_many({"file_id": fid}, {"$set": {"revoked": 1}})
         self.db["files"].update_one({"id": fid}, {"$set": {"deleted": 1, "path": None}})
@@ -426,45 +429,6 @@ class Service:
         for r in rows:
             r["refs"] = r["refs"] or []
         return rows
-
-    # ---- extract: only the data the user asks for ------------------------------------------
-    @staticmethod
-    def _extract_out(e: dict) -> dict:
-        return {k: e[k] for k in ("id", "query", "lang", "items", "created")}
-
-    def extract(self, user: dict, fid: str, query: str, lang: str = "en") -> dict:
-        f = self._file(user, fid)
-        query = " ".join(query.split())[:500]
-        if len(query) < 3:
-            raise UserError("Describe what you want to find in this file")
-        if f["status"] != "ready":
-            raise UserError("This file isn't ready yet", 409)
-        try:
-            self.acc.check(user, TOOL, "ai_actions", 1)
-        except LimitError as e:
-            raise UserError(str(e) + ". Upgrade your plan for more.", 402)
-        self._check_budget()
-        pro = limits(user["effective_plan"])["pro_model"]
-        try:
-            r = Summarizer(self.llm(pro)).extract(query, lang if lang in LANGS else "en", self._segments(fid),
-                                                  title=Path(f["name"]).stem, duration=f["duration"])
-        except LLMError as e:
-            raise UserError(str(e), 502)
-        doc = {"id": "x_" + secrets.token_hex(6), "file_id": fid, "user_id": f["user_id"], "query": query,
-               "lang": lang, "items": r["items"], "model": r["model"], "tokens_in": r["tokens_in"],
-               "tokens_out": r["tokens_out"], "cost": r["cost"], "created": now()}
-        self.db["extracts"].insert_one(dict(doc))
-        self.acc.charge(user["id"], TOOL, "ai_actions", 1)
-        return self._extract_out(doc)
-
-    def list_extracts(self, user: dict, fid: str) -> list[dict]:
-        self._file(user, fid)
-        rows = many(self.db["extracts"], {"file_id": fid, "user_id": user["id"]}, [("created", -1)], 50)
-        return [self._extract_out(e) for e in rows]
-
-    def delete_extract(self, user: dict, fid: str, eid: str) -> None:
-        self._file(user, fid)
-        self.db["extracts"].delete_one({"id": eid, "file_id": fid, "user_id": user["id"]})
 
     def clear_chat(self, user: dict, fid: str) -> None:
         self._file(user, fid)
