@@ -1,4 +1,4 @@
-# Radixyn Notes (summarizer)
+# Summarizer
 
 Upload a video, audio recording, PDF, Word, PowerPoint or text file and get notes in **11 languages** (English, Urdu, Roman Urdu, Hindi, Bengali, Arabic, Spanish,
 French, Portuguese, Indonesian, Turkish): short summary, detailed notes, key points, chapters, flashcards, exam questions with answers,

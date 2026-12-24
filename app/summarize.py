@@ -71,7 +71,7 @@ FORMATS = {
                         "short label, \"children\": [...]}]}, at most 3 levels deep and 6 children per node."},
 }
 
-SYSTEM = ("You are Radixyn Notes, a careful study assistant. You turn transcripts and documents into accurate notes. "
+SYSTEM = ("You are Summarizer, a careful study assistant. You turn transcripts and documents into accurate notes. "
           "Use only information in the source. Write in {lang}. FORMAT: {fmt}")
 
 

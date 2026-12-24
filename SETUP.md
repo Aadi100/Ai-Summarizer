@@ -1,4 +1,4 @@
-# Radixyn Notes: setup on your server
+# Summarizer: setup on your server
 
 Your server (12 GB RAM, no GPU) is enough. Transcription runs on the CPU for free; the notes, quizzes and chat
 answers are written by **DeepSeek**, the only AI the app uses (model `deepseek-flash`: about $0.004 to $0.008
@@ -116,7 +116,7 @@ with `RSUM_PLANS_JSON`.
 
 ## 6. Day to day
 
-- Logs: `journalctl -u radixyn-notes -f`.
+- Logs: `journalctl -u ai-summarizer -f`.
 - Data: `/srv/radixyn/summarizer` (database, uploads). Uploads are deleted after 30 days (`RSUM_KEEP_DAYS`).
   Back up the MongoDB databases (`mongodump`).
 - Scanned PDFs: `sudo apt install -y tesseract-ocr tesseract-ocr-urd poppler-utils` turns on OCR.

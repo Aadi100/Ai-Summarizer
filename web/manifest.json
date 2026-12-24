@@ -1,6 +1,6 @@
 {
-  "name": "Radixyn Notes",
-  "short_name": "Radixyn",
+  "name": "Summarizer",
+  "short_name": "Summarizer",
   "description": "Notes, flashcards and quizzes from your lectures and PDFs, in Urdu or English.",
   "start_url": "/",
   "display": "standalone",

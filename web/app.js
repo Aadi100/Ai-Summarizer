@@ -1,4 +1,4 @@
-// Radixyn Notes web app. Plain JavaScript, no build step. Talks to the JSON API under /api.
+// Summarizer web app. Plain JavaScript, no build step. Talks to the JSON API under /api.
 "use strict";
 
 /* ============================== helpers ============================== */
@@ -142,10 +142,10 @@ function plansHtml(current, withButtons) {
 }
 
 function viewLanding(mode) {
-  document.title = "Radixyn Notes · Notes from lectures and PDFs, in Urdu or English";
+  document.title = "Summarizer · Summaries of lectures and PDFs, in Urdu or English";
   root().innerHTML = `
   <header class="site-nav">
-    <a class="logo" href="#/"><span class="logo-mark">${icon("notebook-pen", "icon-sm")}</span>Radixyn <small>Notes</small></a>
+    <a class="logo" href="#/"><span class="logo-mark">${icon("notebook-pen", "icon-sm")}</span>Summarizer</a>
     <nav><a href="#features" data-scroll>${t("Features")}</a><a href="#pricing" data-scroll>${t("Pricing")}</a>
       ${langSwitch()}<a class="btn btn-secondary btn-sm" href="#/" data-mode="login">${t("Sign in")}</a></nav>
   </header>
@@ -250,7 +250,7 @@ function shell(active, content) {
   root().innerHTML = `
   <div class="shell" id="shell">
     <aside class="sidebar" aria-label="Main">
-      <a class="logo" href="#/"><span class="logo-mark">${icon("notebook-pen", "icon-sm")}</span>Radixyn <small>Notes</small></a>
+      <a class="logo" href="#/"><span class="logo-mark">${icon("notebook-pen", "icon-sm")}</span>Summarizer</a>
       <button class="btn btn-primary btn-block" id="navUpload">${icon("upload")} ${t("Upload a file")}</button>
       <nav class="nav">
         <a href="#/" ${active === "library" ? 'aria-current="page"' : ""}>${icon("layers")} ${t("Library")} <span class="count" id="navCount"></span></a>
@@ -277,7 +277,7 @@ function shell(active, content) {
     <div class="main">
       <div class="topbar">
         <button class="btn btn-ghost btn-icon" id="navToggle" aria-label="${t("Open menu")}">${icon("menu")}</button>
-        <a class="logo" href="#/"><span class="logo-mark">${icon("notebook-pen", "icon-sm")}</span>Radixyn</a>
+        <a class="logo" href="#/"><span class="logo-mark">${icon("notebook-pen", "icon-sm")}</span>Summarizer</a>
         <span class="spacer"></span>
         <button class="btn btn-primary btn-sm" id="topUpload">${icon("upload", "icon-sm")} ${t("Upload")}</button>
       </div>
@@ -313,7 +313,7 @@ function renderSidebarBits() {
 
 /* ============================== library ============================== */
 async function viewLibrary() {
-  document.title = "Library · Radixyn Notes";
+  document.title = "Library · Summarizer";
   const o = state.opts;
   const savedLang = localStorage.getItem("outLang") || "en";
   const savedFmts = JSON.parse(localStorage.getItem("formats") || '["short","notes"]');
@@ -452,7 +452,7 @@ async function loadFile(id, first) {
   }
   const prev = state.file;
   state.file = f;
-  document.title = `${f.name} · Radixyn Notes`;
+  document.title = `${f.name} · Summarizer`;
   const sig = (x) => x && JSON.stringify([x.status, x.job && x.job.progress, x.outputs.map((o) => o.fmt + o.lang), x.jobs.map((j) => j.id + j.status + j.progress)]);
   if (first || sig(prev) !== sig(f)) renderFile(first || (prev && prev.status) !== f.status);
   const busy = f.status !== "ready" && f.status !== "failed" || f.jobs.some((j) => j.status === "queued" || j.status === "running");
@@ -808,7 +808,7 @@ function bindChat() {
 
 /* ============================== account ============================== */
 async function viewAccount() {
-  document.title = "Account · Radixyn Notes";
+  document.title = "Account · Summarizer";
   await refreshMe();
   const me = state.me, u = me.user;
   shell("account", `<div class="page-head"><div><h1>${t("Account and plan")}</h1><p>${esc(u.email)}</p></div></div><div class="settings" id="settings"></div>`);
@@ -867,7 +867,7 @@ function checkout(plan, bill) {
 
 /* ============================== shared page ============================== */
 async function viewShared(token) {
-  root().innerHTML = `<div class="shared-top"><header class="site-nav"><a class="logo" href="/"><span class="logo-mark">${icon("notebook-pen", "icon-sm")}</span>Radixyn <small>Notes</small></a>
+  root().innerHTML = `<div class="shared-top"><header class="site-nav"><a class="logo" href="/"><span class="logo-mark">${icon("notebook-pen", "icon-sm")}</span>Summarizer</a>
     <nav>${langSwitch()}<a class="btn btn-primary btn-sm" href="/#/signup">${t("Try it free")}</a></nav></header></div><main class="page" id="page"><div id="fileBody"><div class="skeleton" style="width:40%;height:28px"></div></div></main>`;
   try {
     const d = await api("/api/shared/" + token);
@@ -875,11 +875,11 @@ async function viewShared(token) {
     state.file = { ...d, id: null, status: "ready", jobs: [] }; state.tab = null; state.lang = null; state.quiz = {};
     document.title = `${d.name} · notes on Radixyn`;
     $("#fileBody").innerHTML = fileHeader(state.file, false) + `<section class="card" id="outCard"><div class="tabs" role="tablist" id="tabs"></div><div id="outBar"></div><div id="outBody"></div></section>
-      <div class="cta"><div><b>${t("Make notes like these from your own lectures")}</b><p>${t("Free to start · notes in {n} languages", { n: Object.keys(NOTE_LANGS).length })}</p></div><a class="btn btn-primary" href="/#/signup">${t("Try Radixyn Notes")}</a></div>`;
+      <div class="cta"><div><b>${t("Make notes like these from your own lectures")}</b><p>${t("Free to start · notes in {n} languages", { n: Object.keys(NOTE_LANGS).length })}</p></div><a class="btn btn-primary" href="/#/signup">${t("Try Summarizer")}</a></div>`;
     if (!d.outputs.length && !d.transcript) { $("#outBody").innerHTML = `<div class="empty"><h3>${t("Nothing to show yet")}</h3></div>`; return; }
     renderTabs();
   } catch (e) {
-    $("#fileBody").innerHTML = `<div class="card empty"><div class="empty-icon">${icon("link")}</div><h3>${esc(e.message)}</h3><p>${t("Ask the person who sent it for a new link.")}</p><a class="btn btn-primary" href="/">${t("Go to Radixyn Notes")}</a></div>`;
+    $("#fileBody").innerHTML = `<div class="card empty"><div class="empty-icon">${icon("link")}</div><h3>${esc(e.message)}</h3><p>${t("Ask the person who sent it for a new link.")}</p><a class="btn btn-primary" href="/">${t("Go to Summarizer")}</a></div>`;
   }
 }
 

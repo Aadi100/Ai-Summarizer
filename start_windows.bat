@@ -1,8 +1,8 @@
 @echo off
-rem Radixyn Notes on a Windows PC. Double-click this file. The first run installs everything (10-20 minutes).
+rem Summarizer on a Windows PC. Double-click this file. The first run installs everything (10-20 minutes).
 setlocal
 cd /d "%~dp0"
-title Radixyn Notes
+title Summarizer
 
 where py >nul 2>nul
 if errorlevel 1 (
@@ -47,7 +47,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo Starting Radixyn Notes at http://localhost:8010  (close this window to stop it)
+echo Starting Summarizer at http://localhost:8010  (close this window to stop it)
 start "" powershell -NoProfile -WindowStyle Hidden -Command "Start-Sleep 6; Start-Process 'http://localhost:8010'"
 ".venv\Scripts\python.exe" -m uvicorn app.main:app --host 127.0.0.1 --port 8010
 pause

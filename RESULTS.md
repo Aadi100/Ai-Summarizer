@@ -64,7 +64,7 @@
 
 ## Round 3 (19 Dec 2026), v0.3.0
 - **Share links:** "Share notes" on a file makes a read-only link to its notes (the transcript only if the
-  owner ticks it; never the uploaded file or the chat). The page ends with a "Try Radixyn Notes" button,
+  owner ticks it; never the uploaded file or the chat). The page ends with a "Try Summarizer" button,
   so every shared link in a WhatsApp class group brings new users. Links can be stopped any time and stop
   by themselves when the file is deleted. Views are counted.
 - **Install as an app:** manifest, icon and a small offline cache, so Android and iPhone can add it to the

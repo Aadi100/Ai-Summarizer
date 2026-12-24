@@ -40,7 +40,7 @@ class Settings:
     data_dir: Path = field(default_factory=lambda: Path(_env("DATA_DIR", "./data")).resolve())
     # MongoDB: a local server, or Atlas (mongodb+srv://...). Just change MONGODB_URI to switch.
     mongo_uri: str = field(default_factory=lambda: os.environ.get("MONGODB_URI", "mongodb://localhost:27017"))
-    mongo_db: str = field(default_factory=lambda: _env("MONGO_DB", "radixyn_notes"))
+    mongo_db: str = field(default_factory=lambda: _env("MONGO_DB", "summarizer"))
     # One accounts database for every Radixyn tool: same MongoDB database name and same RADIXYN_SECRET everywhere.
     accounts_db: str = field(default_factory=lambda: _shared("ACCOUNTS_DB", "radixyn_accounts"))
     secret_key: str = field(default_factory=lambda: _shared("SECRET", ""))

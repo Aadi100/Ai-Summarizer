@@ -31,7 +31,7 @@ def create_app(svc: Service | None = None) -> FastAPI:
         state["svc"].q.stop()
 
     # No public API docs: /docs, /redoc and /openapi.json would list every route to anyone.
-    app = FastAPI(title="Radixyn Notes", version=__version__, lifespan=lifespan,
+    app = FastAPI(title="Summarizer", version=__version__, lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url=None)
 
     def S() -> Service:
