@@ -63,17 +63,7 @@ upload a short MP3.
 On the first audio file the server downloads the Whisper model from Hugging Face (small: about 460 MB;
 medium for Urdu: about 1.5 GB), so the first file takes a few extra minutes.
 
-Then run it for good with systemd and https (Caddy gets the certificate by itself):
-
-```bash
-sudo cp deploy/radixyn-notes.service /etc/systemd/system/
-sudo systemctl enable --now radixyn-notes
-sudo apt install -y caddy
-sudo cp deploy/Caddyfile /etc/caddy/Caddyfile      # change notes.radixyn.com if you use another name
-sudo systemctl reload caddy
-```
-
-Point a DNS A record for `notes.radixyn.com` to the server first. Check: `curl https://notes.radixyn.com/api/health`.
+Run it as a service and put a web server with https in front of it, as you prefer.
 
 ## 4. Measure your CPU (5 minutes)
 

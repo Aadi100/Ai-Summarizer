@@ -1,0 +1,15 @@
+[Unit]
+Description=Ai Summarizer
+After=network.target
+
+[Service]
+User=__USER__
+WorkingDirectory=__DIR__
+EnvironmentFile=__DIR__/.env
+ExecStart=__DIR__/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port __PORT__
+Restart=always
+RestartSec=3
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

@@ -30,7 +30,6 @@ web/              the web app (plain HTML/CSS/JS, no build step, works on phones
   i18n.js         language menu; loads web/locales/<code>.json (10 interface languages)
 tests/            pytest suite with a mock AI and mock speech to text (no keys needed)
 scripts/          smoke_test.py (whole server), bench.py (transcription speed on your CPU)
-deploy/           systemd service and Caddy config
 ```
 
 ## API in one minute
