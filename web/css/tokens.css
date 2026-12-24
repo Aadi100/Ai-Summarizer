@@ -1,77 +1,87 @@
-/* Radixyn design tokens. Every colour, size and space in the app comes from here. */
-@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900;
-  src: url("../fonts/inter-latin-wght-normal.woff2") format("woff2");
+/* Radixyn Notes design tokens. Paper, ink, a yellow highlighter and a red pen. Everything comes from here. */
+@font-face { font-family: "Plex"; font-style: normal; font-display: swap; font-weight: 100 700;
+  src: url("../fonts/plex-latin.woff2") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900;
-  src: url("../fonts/inter-latin-ext-wght-normal.woff2") format("woff2");
+@font-face { font-family: "Plex"; font-style: normal; font-display: swap; font-weight: 100 700;
+  src: url("../fonts/plex-latin-ext.woff2") format("woff2");
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Newsreader"; font-style: normal; font-display: swap; font-weight: 200 800;
+  src: url("../fonts/newsreader-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Newsreader"; font-style: normal; font-display: swap; font-weight: 200 800;
+  src: url("../fonts/newsreader-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Newsreader"; font-style: italic; font-display: swap; font-weight: 200 800;
+  src: url("../fonts/newsreader-latin-italic.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122; }
 @font-face { font-family: "Naskh"; font-style: normal; font-display: swap; font-weight: 400;
   src: url("../fonts/noto-naskh-arabic-arabic-400-normal.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF; }
 @font-face { font-family: "Naskh"; font-style: normal; font-display: swap; font-weight: 600 800;
   src: url("../fonts/noto-naskh-arabic-arabic-700-normal.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF; }
 
 :root {
-  /* Neutral scale: slightly warm grey */
-  --gray-0: #ffffff; --gray-25: #fbfbfa; --gray-50: #f6f6f4; --gray-100: #eeeeeb; --gray-200: #e2e2de;
-  --gray-300: #cfcfc9; --gray-400: #a3a39c; --gray-500: #78786f; --gray-600: #5b5b54; --gray-700: #3f3f3a;
-  --gray-800: #282825; --gray-900: #181816; --gray-950: #0e0e0d;
-  /* Brand: deep green (Radixyn = roots) */
-  --brand-50: #ecf8f3; --brand-100: #d2efe3; --brand-200: #a6dfc8; --brand-300: #6fc8a6; --brand-400: #3dab84;
-  --brand-500: #1f8f6a; --brand-600: #157456; --brand-700: #125d46; --brand-800: #104a39; --brand-900: #0c3529;
-  /* Supporting accent for highlights (amber) */
-  --amber-50: #fff8eb; --amber-100: #feecc7; --amber-500: #d98a06; --amber-700: #95580a;
-  --red-50: #fef2f1; --red-100: #fde0dd; --red-500: #d93a2b; --red-700: #a12417;
-  --blue-50: #eef5ff; --blue-500: #2f6fdb; --blue-700: #1f4fa3;
+  /* Paper and ink: warm greys */
+  --gray-0: #fdfbf6; --gray-25: #f9f6ee; --gray-50: #f2eee4; --gray-100: #ebe5d8; --gray-200: #ddd5c4;
+  --gray-300: #c9bfaa; --gray-400: #9d9483; --gray-500: #766f61; --gray-600: #57524a; --gray-700: #3d3a34;
+  --gray-800: #28261f; --gray-900: #1c1a17; --gray-950: #100f0d;
+  /* "brand" is ink now; kept as a ramp so every old reference still lands on a sensible colour */
+  --brand-50: #f6efc9; --brand-100: #ece4c4; --brand-200: #d5cdb7; --brand-300: #aaa18d; --brand-400: #7d7566;
+  --brand-500: #4d4840; --brand-600: #2b2823; --brand-700: #1c1a17; --brand-800: #141310; --brand-900: #0d0c0a;
+  --mark: #f3dd6e; --mark-soft: #f7ebb1;       /* highlighter */
+  --on-mark: #1c1a17; --mark-dim: #6b5a14; --on-mark-dim: #f7ebb1;   /* ink on the highlighter, and its dark-mode form */
+  --amber-50: #fbf0d6; --amber-100: #f4e2b0; --amber-500: #c98a0a; --amber-700: #8a5a06;
+  --red-50: #f9e8e3; --red-100: #f1d0c7; --red-500: #c4321d; --red-700: #962212;   /* red pen */
+  --blue-50: #e7edf3; --blue-500: #2f5d8a; --blue-700: #234a70;
+  --olive-50: #e9ecd6; --olive-600: #55672b;
 
   /* Semantic (light) */
   --bg: var(--gray-50); --surface: var(--gray-0); --surface-2: var(--gray-25); --surface-sunken: var(--gray-100);
-  --border: var(--gray-200); --border-strong: var(--gray-300);
+  --border: var(--gray-200); --border-strong: var(--gray-400);
   --text: var(--gray-900); --text-2: var(--gray-600); --text-3: var(--gray-500); --text-inverse: var(--gray-0);
-  --primary: var(--brand-600); --primary-hover: var(--brand-700); --primary-soft: var(--brand-50); --primary-text: var(--brand-700);
-  --success: var(--brand-600); --success-soft: var(--brand-50);
+  --primary: var(--gray-900); --primary-hover: #000; --primary-soft: var(--mark-soft); --primary-text: var(--gray-900);
+  --success: var(--olive-600); --success-soft: var(--olive-50);
   --warning: var(--amber-700); --warning-soft: var(--amber-50);
   --danger: var(--red-500); --danger-text: var(--red-700); --danger-soft: var(--red-50);
   --info: var(--blue-700); --info-soft: var(--blue-50);
-  --on-primary: #ffffff; --media-bg: #000000;
-  --kind-video-bg: #fdeee8; --kind-video-fg: #b4441b;
-  --focus: 0 0 0 3px color-mix(in srgb, var(--brand-500) 35%, transparent);
+  --on-primary: #fdfbf6; --media-bg: #000000;
+  --kind-video-bg: var(--red-50); --kind-video-fg: var(--red-700);
+  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--gray-900);
 
-  /* Type */
-  --font: "Inter", "Naskh", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-urdu: "Inter", "Naskh", "Noto Naskh Arabic", "Jameel Noori Nastaleeq", serif;
+  /* Type: a serif for headings, a humanist sans for reading */
+  --font: "Plex", "Naskh", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Newsreader", "Naskh", Georgia, "Times New Roman", serif;
+  --font-urdu: "Plex", "Naskh", "Noto Naskh Arabic", "Jameel Noori Nastaleeq", serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --fs-xs: 0.75rem; --fs-sm: 0.8125rem; --fs-md: 0.9375rem; --fs-lg: 1.0625rem; --fs-xl: 1.25rem;
-  --fs-2xl: 1.5rem; --fs-3xl: 1.875rem; --fs-4xl: 2.5rem; --fs-5xl: 3.25rem;
-  --lh-tight: 1.2; --lh: 1.55; --lh-urdu: 2;
+  --fs-2xl: 1.5rem; --fs-3xl: 2rem; --fs-4xl: 2.5rem; --fs-5xl: 4rem;
+  --lh-tight: 1.15; --lh: 1.55; --lh-urdu: 2;
   --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600; --fw-bold: 700;
 
   /* Space (4px grid) */
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-10: 40px;
   --s-12: 48px; --s-16: 64px; --s-20: 80px;
 
-  /* Shape and depth */
-  --r-sm: 6px; --r-md: 10px; --r-lg: 14px; --r-xl: 20px; --r-full: 999px;
-  --shadow-xs: 0 1px 2px rgba(24, 24, 22, .05);
-  --shadow-sm: 0 1px 2px rgba(24, 24, 22, .06), 0 1px 3px rgba(24, 24, 22, .06);
-  --shadow-md: 0 4px 12px -2px rgba(24, 24, 22, .08), 0 2px 4px -2px rgba(24, 24, 22, .05);
-  --shadow-lg: 0 18px 40px -12px rgba(24, 24, 22, .22);
-  --ease: cubic-bezier(.2, .7, .3, 1); --dur: 160ms;
+  /* Shape and depth: square-ish and flat, like printed paper */
+  --r-sm: 2px; --r-md: 3px; --r-lg: 4px; --r-xl: 6px; --r-full: 2px;
+  --shadow-xs: none; --shadow-sm: none; --shadow-md: none;
+  --shadow-lg: 6px 6px 0 rgba(28, 26, 23, .14);
+  --ease: cubic-bezier(.2, .7, .3, 1); --dur: 120ms;
 
-  --sidebar-w: 248px; --content-max: 1180px; --header-h: 60px;
+  --sidebar-w: 240px; --content-max: 1120px; --header-h: 60px;
   color-scheme: light;
 }
 
 :root[data-theme="dark"] {
-  --bg: #111110; --surface: #191917; --surface-2: #1e1e1c; --surface-sunken: #141413;
-  --border: #2b2b28; --border-strong: #3a3a36;
-  --text: #ececE8; --text-2: #b3b3ab; --text-3: #8b8b83; --text-inverse: #111110;
-  --primary: var(--brand-400); --primary-hover: var(--brand-300); --primary-soft: #12291f; --primary-text: var(--brand-300);
-  --success: var(--brand-400); --success-soft: #12291f;
-  --warning: #f0b44c; --warning-soft: #2d2410;
-  --danger: #f06a5c; --danger-text: #f59a90; --danger-soft: #331a17;
-  --info: #8db6f5; --info-soft: #172233;
-  --kind-video-bg: #33201a; --kind-video-fg: #f3a184;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4); --shadow-md: 0 6px 16px -4px rgba(0, 0, 0, .5);
-  --shadow-lg: 0 20px 44px -12px rgba(0, 0, 0, .7);
+  --bg: #14130f; --surface: #1a1914; --surface-2: #1f1d18; --surface-sunken: #11100d;
+  --border: #302d26; --border-strong: #5b564a;
+  --text: #ece7da; --text-2: #bdb6a5; --text-3: #8f8979; --text-inverse: #14130f;
+  --primary: #ece7da; --primary-hover: #fff; --primary-soft: #4a3f12; --primary-text: #f3dd6e;
+  --success: #b4c86f; --success-soft: #272c14;
+  --warning: #e8b64e; --warning-soft: #2d2410;
+  --danger: #ec7260; --danger-text: #f2a094; --danger-soft: #331a17;
+  --info: #9bbbdc; --info-soft: #172233;
+  --on-primary: #14130f;
+  --kind-video-bg: #33201a; --kind-video-fg: #f0a590;
+  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--text);
+  --shadow-lg: 6px 6px 0 rgba(0, 0, 0, .5);
   color-scheme: dark;
 }

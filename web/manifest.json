@@ -4,8 +4,8 @@
   "description": "Notes, flashcards and quizzes from your lectures and PDFs, in Urdu or English.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f6f6f4",
-  "theme_color": "#125d46",
+  "background_color": "#f2eee4",
+  "theme_color": "#1c1a17",
   "icons": [{"src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}],
   "share_target": {"action": "/", "method": "GET", "params": {"title": "title", "text": "text"}}
 }

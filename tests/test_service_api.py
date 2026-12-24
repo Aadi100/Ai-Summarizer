@@ -100,7 +100,8 @@ def test_cancel_and_failure(svc, tmp_path):
 def test_api_flow(svc, pdf, settings):
     from app.main import create_app
     c = TestClient(create_app(svc))
-    assert c.get("/api/health").json()["llm"] == "mock:mock"
+    assert c.get("/api/health").json() == {"ok": True}
+    assert c.get("/docs").status_code == 404 and c.get("/openapi.json").status_code == 404
     assert c.get("/api/me").status_code == 401
     r = c.post("/api/auth/signup", json={"email": "api@x.com", "password": "password1"})
     assert r.status_code == 200 and "rdx_token" in r.cookies
@@ -120,7 +121,9 @@ def test_api_flow(svc, pdf, settings):
     # API keys only work on paid plans
     key = c.post("/api/keys", headers=h, json={"name": "k"}).json()["key"]
     assert c.get("/api/files", headers={"Authorization": f"Bearer {key}"}).status_code == 402
-    uid = c.get("/api/me", headers=h).json()["user"]["id"]
+    me = c.get("/api/me", headers=h).json()["user"]
+    assert not {"pw_hash", "billing_ref", "plan_source", "email_canon", "token_version"} & set(me)
+    uid = me["id"]
     svc.acc.set_plan(uid, "pro", time.time() + 999, "test")
     assert c.get("/api/files", headers={"Authorization": f"Bearer {key}"}).status_code == 200
     assert c.get("/api/admin/stats", headers=h).status_code == 403

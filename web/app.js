@@ -128,14 +128,13 @@ function plansHtml(current, withButtons) {
     t("{n} notes, quizzes and chat answers", { n: x.ai_actions.toLocaleString() }),
     t("Files up to {s}, {m} min each", { s: x.max_file_mb >= 1000 ? x.max_file_mb / 1000 + " GB" : x.max_file_mb + " MB", m: x.max_media_minutes }),
     x.watermark ? t("Radixyn footer on exported PDFs") : t("Clean exports, no footer"),
-    x.api ? t("API access for your own apps") : null,
     x.pro_model ? t("Our most accurate AI model") : null,
   ].filter(Boolean);
   return `<div class="pricing">${Object.entries(p).map(([k, x]) => `
     <div class="price-card ${k === "pro" ? "featured" : ""}">
-      <div class="row"><h3>${esc(t(x.title))}</h3>${k === "pro" ? `<span class="badge badge-brand">${t("Most popular")}</span>` : ""}${current === k ? `<span class="badge badge-success">${t("Your plan")}</span>` : ""}</div>
+      <div class="row"><h3>${esc(t(x.title))}</h3>${k === "pro" ? `<span class="tag mark">${t("Most popular")}</span>` : ""}${current === k ? `<span class="tag">${t("Your plan")}</span>` : ""}</div>
       <div class="price">$${x.price_usd}<small> ${t("/ month")}</small></div>
-      <ul>${items(x).map((t) => `<li>${icon("check")}<span>${esc(t)}</span></li>`).join("")}</ul>
+      <ul>${items(x).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
       ${withButtons ? (current === k ? `<button class="btn btn-secondary btn-block" disabled>${t("Current plan")}</button>`
         : k === "free" ? "" : `<button class="btn ${k === "pro" ? "btn-primary" : "btn-secondary"} btn-block" data-upgrade="${k}">${t("Upgrade to {p}", { p: esc(t(x.title)) })}</button>`)
         : `<a class="btn ${k === "pro" ? "btn-primary" : "btn-secondary"} btn-block" href="#/signup">${k === "free" ? t("Start free") : t("Get {p}", { p: esc(t(x.title)) })}</a>`}
@@ -153,12 +152,10 @@ function viewLanding(mode) {
   <main>
     <section class="hero">
       <div>
-        <span class="eyebrow">${icon("languages", "icon-sm")} English · اردو · हिन्दी · العربية · Español · +${Object.keys(NOTE_LANGS).length - 5}</span>
-        <h1>${t("Turn any lecture into")} <span class="accent">${t("notes you can study from")}</span>${{ ur: "۔", hi: "।", bn: "।", ar: "." }[LANG.code] || "."}</h1>
+                <h1>${t("Turn any lecture into")} <span class="accent">${t("notes you can study from")}</span>${{ ur: "۔", hi: "।", bn: "।", ar: "." }[LANG.code] || "."}</h1>
         <p class="lede">${t("Upload a class recording, a voice note, a video lecture or a PDF. Get clear notes, flashcards and practice quizzes in minutes, and ask questions about it.")}</p>
-        <div class="hero-points">
-          <span>${icon("check")}${t("Free to start")}</span><span>${icon("check")}${t("Works on your phone")}</span><span>${icon("check")}${t("Notes link back to the moment")}</span>
-        </div>
+        <p class="hero-points"><span>${t("Free to start")}</span><span>${t("Works on your phone")}</span><span>${t("Notes link back to the moment")}</span></p>
+        <p class="langline">English · اردو · हिन्दी · العربية · Español · +${Object.keys(NOTE_LANGS).length - 5}</p>
       </div>
       <div class="card auth-card">
         <h2 id="authTitle"></h2><p class="muted small" id="authSub"></p>
@@ -178,12 +175,12 @@ function viewLanding(mode) {
       <h2>${t("Everything you need to revise")}</h2>
       <p class="sub">${t("Eight kinds of notes from one upload, in the language you study in.")}</p>
       <div class="features">
-        <div class="feature"><div class="f-icon">${icon("audio-lines")}</div><h3>${t("Any lecture, any length")}</h3><p>${t("Video, audio, PDF, Word, PowerPoint and subtitles. Long classes are handled in parts, so nothing is skipped.")}</p></div>
-        <div class="feature"><div class="f-icon">${icon("languages")}</div><h3>${t("Your language, done right")}</h3><p>${t("Notes in English, Urdu, Hindi, Arabic and more, with PDF and Word files that keep every script joined and in the right direction.")}</p></div>
-        <div class="feature"><div class="f-icon">${icon("play")}</div><h3>${t("Every point has a source")}</h3><p>${t("Tap a timestamp to hear the exact moment, or see the page it came from. Check anything before the exam.")}</p></div>
-        <div class="feature"><div class="f-icon">${icon("graduation-cap")}</div><h3>${t("Practise, don't just read")}</h3><p>${t("MCQs in MDCAT style, exam questions with model answers and flip cards you can export to Anki.")}</p></div>
-        <div class="feature"><div class="f-icon">${icon("message-square")}</div><h3>${t("Ask your lecture")}</h3><p>${t('"What did sir say about the exam?" Answers come from your file, with the time it was said.')}</p></div>
-        <div class="feature"><div class="f-icon">${icon("share-2")}</div><h3>${t("Share with your class")}</h3><p>${t("Send a read-only link to your notes in the class WhatsApp group. Your file and chat stay private.")}</p></div>
+        <div class="feature"><h3>${t("Any lecture, any length")}</h3><p>${t("Video, audio, PDF, Word, PowerPoint and subtitles. Long classes are handled in parts, so nothing is skipped.")}</p></div>
+        <div class="feature"><h3>${t("Your language, done right")}</h3><p>${t("Notes in English, Urdu, Hindi, Arabic and more, with PDF and Word files that keep every script joined and in the right direction.")}</p></div>
+        <div class="feature"><h3>${t("Every point has a source")}</h3><p>${t("Tap a timestamp to hear the exact moment, or see the page it came from. Check anything before the exam.")}</p></div>
+        <div class="feature"><h3>${t("Practise, don't just read")}</h3><p>${t("MCQs in MDCAT style, exam questions with model answers and flip cards you can export to Anki.")}</p></div>
+        <div class="feature"><h3>${t("Ask your lecture")}</h3><p>${t('"What did sir say about the exam?" Answers come from your file, with the time it was said.')}</p></div>
+        <div class="feature"><h3>${t("Share with your class")}</h3><p>${t("Send a read-only link to your notes in the class WhatsApp group. Your file and chat stay private.")}</p></div>
       </div>
     </div></section>
     <section class="band"><div class="band-inner">
@@ -199,7 +196,7 @@ function viewLanding(mode) {
       ${plansHtml(null, false)}
     </div></section>
   </main>
-  <footer class="site-footer"><span>© ${new Date().getFullYear()} Radixyn</span><span class="spacer"></span><a href="https://radixyn.com">radixyn.com</a><a href="/docs">API</a></footer>`;
+  <footer class="site-footer"><span>© ${new Date().getFullYear()} Radixyn</span><span class="spacer"></span><a href="https://radixyn.com">radixyn.com</a></footer>`;
 
   const setMode = (m) => {
     mode = m;
@@ -815,7 +812,7 @@ async function viewAccount() {
   await refreshMe();
   const me = state.me, u = me.user;
   shell("account", `<div class="page-head"><div><h1>${t("Account and plan")}</h1><p>${esc(u.email)}</p></div></div><div class="settings" id="settings"></div>`);
-  const [bill, keys] = await Promise.all([api("/api/billing").catch(() => ({})), api("/api/keys").catch(() => [])]);
+  const bill = await api("/api/billing").catch(() => ({}));
   const names = { media_minutes: [t("Lecture minutes"), t("min")], doc_pages: [t("Document pages"), t("pages")], ai_actions: [t("AI notes and answers"), ""] };
   const until = u.plan_until && u.effective_plan !== "free" ? new Date(u.plan_until * 1000).toLocaleDateString(LOCALE_TAG[LANG.code], { day: "numeric", month: "long", year: "numeric" }) : "";
   $("#settings").innerHTML = `
@@ -826,12 +823,6 @@ async function viewAccount() {
     <section class="card"><div class="card-head">${icon("credit-card")}<h2>${t("Plan")}</h2><span class="spacer"></span>
       <span class="badge badge-success">${esc(t(me.plan.title))}${until ? " · " + t("paid until {d}", { d: until }) : ""}</span></div>
       <div style="padding:0 var(--s-5) var(--s-5)">${plansHtml(u.effective_plan, true)}</div></section>
-    <section class="card"><div class="card-head">${icon("key-round")}<h2>${t("API keys")}</h2><span class="spacer"></span>
-      <button class="btn btn-secondary btn-sm" id="newKey" ${me.plan.api ? "" : "disabled"}>${icon("plus", "icon-sm")} ${t("New key")}</button></div>
-      <div style="padding:var(--s-4) var(--s-5)" class="small muted">${me.plan.api ? `Use Radixyn Notes from your own apps. Read the <a href="/docs" target="_blank">API reference</a>.` : t("API access is part of the Pro and Max plans.")}</div>
-      ${keys.map((k) => `<div class="key-row">${icon("key-round", "icon-sm subtle")}<span class="mono">${esc(k.prefix)}…</span><span>${esc(k.name)}</span>
-        <span class="spacer"></span><span class="xs subtle">${k.last_used ? t("Used {t}", { t: ago(k.last_used) }) : t("Never used")}</span>
-        <button class="btn btn-ghost btn-sm" data-del="${k.id}">${icon("trash-2", "icon-sm")}<span class="sr-only">${t("Delete key")}</span></button></div>`).join("")}</section>
     <section class="card"><div class="card-head">${icon("lock")}<h2>${t("Password")}</h2></div>
       <form id="pwForm" class="card-pad stack" style="max-width:420px">
         <div class="field"><label class="label" for="pwOld">${t("Current password")}</label><input class="input" type="password" id="pwOld" autocomplete="current-password" required></div>
@@ -841,21 +832,6 @@ async function viewAccount() {
     ${u.is_admin ? `<section class="card"><div class="card-head">${icon("shield-check")}<h2>Admin</h2></div><div id="adminStats" class="stat-grid"><div class="skeleton"></div></div></section>` : ""}`;
 
   $$("[data-upgrade]").forEach((b) => (b.onclick = () => checkout(b.dataset.upgrade, bill)));
-  const nk = $("#newKey");
-  if (nk) nk.onclick = async () => {
-    try {
-      const r = await api("/api/keys", { method: "POST", body: { name: "Key " + new Date().toLocaleDateString() } });
-      const d = dialog(`<div class="dialog-body"><h2>${t("Your new API key")}</h2><p class="muted small">${t("Copy it now and keep it safe. We won't show it again.")}</p>
-        <div class="code-box"><span style="flex:1">${esc(r.key)}</span><button class="btn btn-secondary btn-sm" id="cpKey">${icon("copy", "icon-sm")} ${t("Copy")}</button></div></div>
-        <div class="dialog-actions"><button class="btn btn-primary" data-close>${t("Done")}</button></div>`);
-      $("#cpKey", d).onclick = () => navigator.clipboard.writeText(r.key).then(() => toast(t("Key copied"), "ok"));
-      d.addEventListener("close", viewAccount, { once: true });
-    } catch (e) { toast(e.message, "error"); }
-  };
-  $$("[data-del]").forEach((b) => (b.onclick = async () => {
-    if (!(await confirmDialog({ title: t("Delete this API key?"), body: t("Apps using it stop working straight away."), ok: t("Delete"), danger: true }))) return;
-    await api("/api/keys/" + b.dataset.del, { method: "DELETE" }); viewAccount();
-  }));
   $("#pwForm").onsubmit = async (e) => {
     e.preventDefault(); $("#pwErr").textContent = "";
     try { await api("/api/auth/password", { method: "POST", body: { old: $("#pwOld").value, new: $("#pwNew").value } }); e.target.reset(); toast(t("Password changed"), "ok"); }

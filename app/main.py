@@ -30,9 +30,9 @@ def create_app(svc: Service | None = None) -> FastAPI:
         yield
         state["svc"].q.stop()
 
-    app = FastAPI(title="Radixyn Summarizer API", version=__version__, lifespan=lifespan,
-                  description="Notes, flashcards, quizzes and chat from your own audio, video and documents. "
-                              "Authenticate with `Authorization: Bearer <API key>` (Pro and Max plans).")
+    # No public API docs: /docs, /redoc and /openapi.json would list every route to anyone.
+    app = FastAPI(title="Radixyn Notes", version=__version__, lifespan=lifespan,
+                  docs_url=None, redoc_url=None, openapi_url=None)
 
     def S() -> Service:
         if state["svc"] is None:
@@ -68,6 +68,12 @@ def create_app(svc: Service | None = None) -> FastAPI:
             raise UserError("Admins only", 403)
         return u
 
+    PRIVATE = ("pw_hash", "email_canon", "token_version", "plan_source", "billing_ref")
+
+    def public_user(u: dict) -> dict:
+        """What the browser may see about an account (no hashes, billing references or internals)."""
+        return {k: v for k, v in u.items() if k not in PRIVATE}
+
     def _set_cookie(resp: Response, token: str):
         s = S().s
         resp.set_cookie("rdx_token", token, max_age=30 * 86400, httponly=True, samesite="lax",
@@ -92,14 +98,14 @@ def create_app(svc: Service | None = None) -> FastAPI:
         signups[ip] = recent + [_t.time()]
         tok = S().acc.make_token(u["id"])
         _set_cookie(response, tok)
-        return {"user": u, "token": tok}
+        return {"user": public_user(u), "token": tok}
 
     @app.post("/api/auth/login")
     def login(response: Response, email: str = Body(...), password: str = Body(...)):
         u = S().acc.login(email, password)
         tok = S().acc.make_token(u["id"])
         _set_cookie(response, tok)
-        return {"user": u, "token": tok}
+        return {"user": public_user(u), "token": tok}
 
     @app.post("/api/auth/logout")
     def logout(response: Response):
@@ -113,7 +119,7 @@ def create_app(svc: Service | None = None) -> FastAPI:
 
     @app.get("/api/me")
     def me(u: dict = Depends(user)):
-        return {"user": u, "plan": limits(u["effective_plan"]), "usage": S().usage_summary(u)}
+        return {"user": public_user(u), "plan": limits(u["effective_plan"]), "usage": S().usage_summary(u)}
 
     @app.get("/api/keys")
     def keys(u: dict = Depends(user)):
@@ -251,6 +257,10 @@ def create_app(svc: Service | None = None) -> FastAPI:
     # ---- admin + health -------------------------------------------------------------------
     @app.get("/api/health")
     def health():
+        return {"ok": True}  # public: nothing about models, queue or versions
+
+    @app.get("/api/admin/status")
+    def status(_: dict = Depends(admin)):
         return S().health()
 
     @app.get("/api/admin/stats")
