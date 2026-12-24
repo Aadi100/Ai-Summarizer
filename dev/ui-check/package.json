@@ -1,2 +1,0 @@
-{ "name": "radixyn-notes-ui-check", "private": true, "type": "module",
-  "dependencies": { "@sparticuz/chromium": "*", "puppeteer-core": "*" } }

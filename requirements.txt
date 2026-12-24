@@ -1,4 +1,5 @@
 fastapi>=0.110
+pymongo>=4.6          # MongoDB driver (local server or Atlas)
 uvicorn[standard]>=0.29
 python-multipart>=0.0.9
 faster-whisper>=1.1      # speech to text on CPU (MIT); downloads its model on first use

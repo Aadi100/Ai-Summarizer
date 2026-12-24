@@ -13,8 +13,8 @@ from app.llm import Mock, parse_json
 from app.summarize import BM25, Summarizer, clean_structured, chunk_lines, ref_of, ref_seconds, source_lines
 
 
-def test_accounts_tokens_and_keys(tmp_path):
-    a = Accounts(str(tmp_path / "a.db"), "s3cret", {"boss@x.com"})
+def test_accounts_tokens_and_keys(acc_db):
+    a = Accounts(acc_db, "s3cret", {"boss@x.com"})
     u = a.signup("User@X.com", "password1", "Ali")
     assert u["email"] == "user@x.com" and u["effective_plan"] == "free"
     with pytest.raises(AuthError):
@@ -26,7 +26,7 @@ def test_accounts_tokens_and_keys(tmp_path):
     with pytest.raises(AuthError):
         a.read_token(t[:-2] + "xx")
     # another tool with the same secret and accounts file accepts the token (shared login)
-    assert Accounts(str(tmp_path / "a.db"), "s3cret").read_token(t)["id"] == u["id"]
+    assert Accounts(acc_db, "s3cret").read_token(t)["id"] == u["id"]
     a.change_password(u["id"], "password1", "password2")
     with pytest.raises(AuthError):
         a.read_token(t)  # old sessions end after a password change
@@ -37,8 +37,8 @@ def test_accounts_tokens_and_keys(tmp_path):
         a.user_for_key(k)
 
 
-def test_usage_limits(tmp_path):
-    a = Accounts(str(tmp_path / "a.db"), "s")
+def test_usage_limits(acc_db):
+    a = Accounts(acc_db, "s")
     u = a.signup("a@b.co", "password1")
     a.check(u, "summarizer", "ai_actions", 40)
     a.charge(u["id"], "summarizer", "ai_actions", 40)
@@ -57,8 +57,8 @@ def _paddle_sig(body: bytes, secret: str, ts=None):
     return f"ts={ts};h1={h}"
 
 
-def test_paddle_webhook(tmp_path):
-    a = Accounts(str(tmp_path / "a.db"), "s")
+def test_paddle_webhook(acc_db):
+    a = Accounts(acc_db, "s")
     u = a.signup("buyer@x.com", "password1")
     ev = {"event_id": "evt_1", "event_type": "subscription.activated",
           "data": {"id": "sub_1", "status": "active", "custom_data": {"user_id": u["id"]},
@@ -76,8 +76,8 @@ def test_paddle_webhook(tmp_path):
     assert a.user(u["id"])["effective_plan"] == "free"
 
 
-def test_gumroad_ping_and_pay_before_signup(tmp_path):
-    a = Accounts(str(tmp_path / "a.db"), "s")
+def test_gumroad_ping_and_pay_before_signup(acc_db):
+    a = Accounts(acc_db, "s")
     form = {"email": "early@x.com", "product_id": "prod_max", "sale_id": "s1"}
     assert a.gumroad_event(form, {"prod_max": "max"}) == "no-user"
     u = a.signup("early@x.com", "password1")

@@ -1,7 +1,7 @@
 """Accounts, sign-in tokens, API keys, usage metering and billing webhooks.
 
-This module is tool-independent: every Radixyn tool can point RADIXYN_ACCOUNTS_DB and
-RADIXYN_SECRET at the same file and secret, so one login and one plan work everywhere.
+This module is tool-independent: every Radixyn tool can point RADIXYN_ACCOUNTS_DB (a MongoDB database name) and
+RADIXYN_SECRET at the same database and secret, so one login and one plan work everywhere.
 """
 from __future__ import annotations
 
@@ -13,7 +13,9 @@ import secrets
 import time
 from datetime import datetime, timezone
 
-from .db import ACCOUNTS_SCHEMA, DB, dumps, now
+from pymongo.database import Database
+
+from .db import DuplicateKeyError, many, next_id, now, one, setup_accounts
 from .plans import PLANS, limits
 
 TOKEN_TTL = 30 * 24 * 3600
@@ -52,9 +54,9 @@ def _unb64(s: str) -> bytes:
 
 
 class Accounts:
-    def __init__(self, path: str, secret: str, admins: set[str] | None = None):
-        self.db = DB(path, ACCOUNTS_SCHEMA)
-        self.db.ensure_column("users", "email_canon", "TEXT")
+    def __init__(self, db: Database, secret: str, admins: set[str] | None = None):
+        self.db = db
+        setup_accounts(db)
         self.secret = secret.encode()
         self.admins = admins or set()
         self._fails: dict[str, list[float]] = {}
@@ -83,10 +85,16 @@ class Accounts:
         if len(pw) < 8:
             raise AuthError("Use a password of at least 8 characters")
         canon = canonical_email(email)
-        if self.db.one("SELECT id FROM users WHERE email=? OR email_canon=?", (email, canon)):
+        if self.db["users"].find_one({"$or": [{"email": email}, {"email_canon": canon}]}):
             raise AuthError("An account with this email already exists")
-        uid = self.db.run("INSERT INTO users(email,pw_hash,name,created,email_canon) VALUES(?,?,?,?,?)",
-                          (email, self.hash_pw(pw), name.strip()[:100], now(), canon))
+        uid = next_id(self.db, "users")
+        try:
+            self.db["users"].insert_one({
+                "id": uid, "email": email, "pw_hash": self.hash_pw(pw), "name": name.strip()[:100], "plan": "free",
+                "plan_until": None, "plan_source": "", "billing_ref": "", "token_version": 0, "created": now(),
+                "email_canon": canon})
+        except DuplicateKeyError:
+            raise AuthError("An account with this email already exists")
         self._apply_pending_billing(email)
         return self.user(uid)
 
@@ -95,7 +103,7 @@ class Accounts:
         recent = [t for t in self._fails.get(email, []) if t > time.time() - 900]
         if len(recent) >= 8:
             raise AuthError("Too many tries. Wait 15 minutes and try again")
-        u = self.db.one("SELECT * FROM users WHERE email=?", (email,))
+        u = one(self.db["users"], {"email": email})
         if not u or not self.check_pw(pw, u["pw_hash"]):
             self._fails[email] = recent + [time.time()]
             raise AuthError("Wrong email or password")
@@ -103,7 +111,7 @@ class Accounts:
         return self.user(u["id"])
 
     def user(self, uid: int) -> dict:
-        u = self.db.one("SELECT * FROM users WHERE id=?", (uid,))
+        u = one(self.db["users"], {"id": uid})
         if not u:
             raise AuthError("Account not found")
         u.pop("pw_hash", None)
@@ -118,21 +126,21 @@ class Accounts:
         return u["plan"] if u["plan"] in PLANS else "free"
 
     def set_plan(self, uid: int, plan: str, until: float | None, source: str, ref: str = "") -> None:
-        self.db.run("UPDATE users SET plan=?, plan_until=?, plan_source=?, billing_ref=? WHERE id=?",
-                    (plan, until, source, ref, uid))
+        self.db["users"].update_one({"id": uid}, {"$set": {"plan": plan, "plan_until": until, "plan_source": source,
+                                                           "billing_ref": ref}})
 
     def change_password(self, uid: int, old: str, new: str) -> None:
-        u = self.db.one("SELECT pw_hash FROM users WHERE id=?", (uid,))
+        u = one(self.db["users"], {"id": uid})
         if not u or not self.check_pw(old, u["pw_hash"]):
             raise AuthError("Current password is wrong")
         if len(new) < 8:
             raise AuthError("Use a password of at least 8 characters")
         # token_version bump signs out every other device
-        self.db.run("UPDATE users SET pw_hash=?, token_version=token_version+1 WHERE id=?", (self.hash_pw(new), uid))
+        self.db["users"].update_one({"id": uid}, {"$set": {"pw_hash": self.hash_pw(new)}, "$inc": {"token_version": 1}})
 
     # ---- tokens (stateless, signed; valid across Radixyn tools sharing the secret) -----
     def make_token(self, uid: int) -> str:
-        u = self.db.one("SELECT token_version FROM users WHERE id=?", (uid,))
+        u = one(self.db["users"], {"id": uid})
         body = _b64(json.dumps({"u": uid, "v": u["token_version"], "e": int(time.time()) + TOKEN_TTL}).encode())
         sig = _b64(hmac.new(self.secret, body.encode(), hashlib.sha256).digest())
         return f"{body}.{sig}"
@@ -148,7 +156,7 @@ class Accounts:
             raise AuthError("Please sign in again")
         if data["e"] < time.time():
             raise AuthError("Your session ended. Please sign in again")
-        u = self.db.one("SELECT token_version FROM users WHERE id=?", (data["u"],))
+        u = one(self.db["users"], {"id": data["u"]})
         if not u or u["token_version"] != data["v"]:
             raise AuthError("Please sign in again")
         return self.user(data["u"])
@@ -156,28 +164,28 @@ class Accounts:
     # ---- API keys --------------------------------------------------------------------
     def create_key(self, uid: int, name: str = "") -> str:
         raw = "rdx_" + secrets.token_urlsafe(32)
-        self.db.run("INSERT INTO api_keys(user_id,key_hash,prefix,name,created) VALUES(?,?,?,?,?)",
-                    (uid, hashlib.sha256(raw.encode()).hexdigest(), raw[:10], name[:60], now()))
+        self.db["api_keys"].insert_one({"id": next_id(self.db, "api_keys"), "user_id": uid,
+                                        "key_hash": hashlib.sha256(raw.encode()).hexdigest(), "prefix": raw[:10],
+                                        "name": name[:60], "created": now(), "last_used": None, "revoked": 0})
         return raw
 
     def list_keys(self, uid: int) -> list[dict]:
-        return self.db.all("SELECT id,prefix,name,created,last_used FROM api_keys WHERE user_id=? AND revoked=0", (uid,))
+        return list(self.db["api_keys"].find({"user_id": uid, "revoked": 0},
+                                             {"_id": 0, "id": 1, "prefix": 1, "name": 1, "created": 1, "last_used": 1}))
 
     def revoke_key(self, uid: int, key_id: int) -> None:
-        self.db.run("UPDATE api_keys SET revoked=1 WHERE id=? AND user_id=?", (key_id, uid))
+        self.db["api_keys"].update_one({"id": key_id, "user_id": uid}, {"$set": {"revoked": 1}})
 
     def user_for_key(self, raw: str) -> dict:
-        k = self.db.one("SELECT * FROM api_keys WHERE key_hash=? AND revoked=0",
-                        (hashlib.sha256(raw.encode()).hexdigest(),))
+        k = one(self.db["api_keys"], {"key_hash": hashlib.sha256(raw.encode()).hexdigest(), "revoked": 0})
         if not k:
             raise AuthError("Invalid API key")
-        self.db.run("UPDATE api_keys SET last_used=? WHERE id=?", (now(), k["id"]))
+        self.db["api_keys"].update_one({"id": k["id"]}, {"$set": {"last_used": now()}})
         return self.user(k["user_id"])
 
     # ---- usage -----------------------------------------------------------------------
     def usage(self, uid: int, tool: str) -> dict:
-        rows = self.db.all("SELECT metric, amount FROM usage WHERE user_id=? AND tool=? AND period=?",
-                           (uid, tool, period()))
+        rows = many(self.db["usage"], {"user_id": uid, "tool": tool, "period": period()})
         return {r["metric"]: r["amount"] for r in rows}
 
     def check(self, user: dict, tool: str, metric: str, amount: float) -> None:
@@ -187,25 +195,24 @@ class Accounts:
             raise LimitError(metric, used, lim, user["effective_plan"])
 
     def charge(self, uid: int, tool: str, metric: str, amount: float) -> None:
-        self.db.run(
-            "INSERT INTO usage(user_id,tool,period,metric,amount) VALUES(?,?,?,?,?) "
-            "ON CONFLICT(user_id,tool,period,metric) DO UPDATE SET amount=amount+excluded.amount",
-            (uid, tool, period(), metric, amount))
+        self.db["usage"].update_one({"user_id": uid, "tool": tool, "period": period(), "metric": metric},
+                                    {"$inc": {"amount": amount}}, upsert=True)
 
     # ---- billing ---------------------------------------------------------------------
     def _record_event(self, source: str, event_id: str, kind: str, email: str, payload) -> bool:
         try:
-            self.db.run("INSERT INTO billing_events(source,event_id,kind,email,payload,created) VALUES(?,?,?,?,?,?)",
-                        (source, event_id, kind, (email or "").lower(), dumps(payload), now()))
+            self.db["billing_events"].insert_one({"source": source, "event_id": event_id, "kind": kind,
+                                                  "email": (email or "").lower(), "payload": json.dumps(payload, default=str),
+                                                  "created": now()})
             return True
-        except Exception:
+        except DuplicateKeyError:
             return False  # duplicate delivery
 
     def _apply_pending_billing(self, email: str) -> None:
         """A buyer who paid before signing up gets the plan when they create the account."""
-        u = self.db.one("SELECT id FROM users WHERE email=?", (email,))
-        ev = self.db.one("SELECT * FROM billing_events WHERE email=? AND kind LIKE 'grant:%' ORDER BY created DESC",
-                         (email,))
+        u = one(self.db["users"], {"email": email})
+        ev = one(self.db["billing_events"], {"email": email, "kind": {"$regex": "^grant:"}},
+                 sort=[("created", -1)])
         if u and ev and ev["created"] > now() - PAID_PERIOD:
             self.set_plan(u["id"], ev["kind"].split(":", 1)[1], ev["created"] + PAID_PERIOD, ev["source"])
 
@@ -241,9 +248,9 @@ class Accounts:
             return "duplicate"
         user = None
         if uid:
-            user = self.db.one("SELECT id FROM users WHERE id=?", (int(uid),))
+            user = one(self.db["users"], {"id": int(uid)})
         if not user and email:
-            user = self.db.one("SELECT id FROM users WHERE email=?", (email,))
+            user = one(self.db["users"], {"email": email})
         if not user:
             return "no-user"
         if kind.startswith("grant:"):
@@ -253,8 +260,8 @@ class Accounts:
                 until = datetime.fromisoformat(period_end.replace("Z", "+00:00")).timestamp() + 3 * 86400
             self.set_plan(user["id"], plan, until or now() + PAID_PERIOD, "paddle", data.get("id", ""))
         elif kind == "end":
-            self.db.run("UPDATE users SET plan='free', plan_until=NULL WHERE id=? AND plan_source='paddle'",
-                        (user["id"],))
+            self.db["users"].update_one({"id": user["id"], "plan_source": "paddle"},
+                                        {"$set": {"plan": "free", "plan_until": None}})
         return kind
 
     def gumroad_event(self, form: dict, product_to_plan: dict[str, str]) -> str:
@@ -274,13 +281,13 @@ class Accounts:
             kind = "ignored"
         if not self._record_event("gumroad", event_id, kind, email, form):
             return "duplicate"
-        user = self.db.one("SELECT id FROM users WHERE email=?", (email,)) if email else None
+        user = one(self.db["users"], {"email": email}) if email else None
         if not user:
             return "no-user"
         if kind.startswith("grant:"):
             self.set_plan(user["id"], plan, now() + PAID_PERIOD, "gumroad", form.get("sale_id", ""))
         elif kind == "end" and resource == "subscription_ended":
-            self.db.run("UPDATE users SET plan='free', plan_until=NULL WHERE id=? AND plan_source='gumroad'",
-                        (user["id"],))
+            self.db["users"].update_one({"id": user["id"], "plan_source": "gumroad"},
+                                        {"$set": {"plan": "free", "plan_until": None}})
         # a "cancellation" keeps the plan until the paid month runs out (plan_until)
         return kind

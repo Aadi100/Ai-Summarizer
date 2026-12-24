@@ -28,7 +28,6 @@ web/              the web app (plain HTML/CSS/JS, no build step, works on phones
   fonts/          Inter and Noto Naskh Arabic (both OFL), served from your own server
   icons.svg       Lucide icons (ISC licence)
   i18n.js         language menu; loads web/locales/<code>.json (10 interface languages)
-dev/ui-check/     screenshot every screen in a real browser with demo content
 tests/            pytest suite with a mock AI and mock speech to text (no keys needed)
 scripts/          smoke_test.py (whole server), bench.py (transcription speed on your CPU)
 deploy/           systemd service and Caddy config

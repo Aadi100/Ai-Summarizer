@@ -259,7 +259,7 @@ def create_app(svc: Service | None = None) -> FastAPI:
 
     @app.post("/api/admin/plan")
     def admin_plan(email: str = Body(...), plan: str = Body(...), days: int = Body(31), _: dict = Depends(admin)):
-        row = S().acc.db.one("SELECT id FROM users WHERE email=?", (email.strip().lower(),))
+        row = S().acc.db["users"].find_one({"email": email.strip().lower()}, {"_id": 0, "id": 1})
         if not row or plan not in PLANS:
             raise UserError("No such user or plan", 404)
         import time as _t

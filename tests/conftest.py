@@ -10,7 +10,28 @@ os.environ["RSUM_NO_APP"] = "1"
 
 
 @pytest.fixture
-def settings(tmp_path, monkeypatch):
+def mongo_names(monkeypatch):
+    """Every test gets its own throw-away MongoDB databases on the local server (or MONGODB_URI)."""
+    import uuid
+    tag = uuid.uuid4().hex[:8]
+    app_db, acc_db = f"rsum_test_{tag}", f"rsum_test_acc_{tag}"
+    monkeypatch.setenv("RSUM_MONGO_DB", app_db)
+    monkeypatch.setenv("RADIXYN_ACCOUNTS_DB", acc_db)
+    yield app_db, acc_db
+    from pymongo import MongoClient
+    c = MongoClient(os.environ.get("MONGODB_URI", "mongodb://localhost:27017"))
+    c.drop_database(app_db)
+    c.drop_database(acc_db)
+
+
+@pytest.fixture
+def acc_db(mongo_names):
+    from pymongo import MongoClient
+    return MongoClient(os.environ.get("MONGODB_URI", "mongodb://localhost:27017"))[mongo_names[1]]
+
+
+@pytest.fixture
+def settings(tmp_path, monkeypatch, mongo_names):
     monkeypatch.setenv("RSUM_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("RSUM_LLM_PROVIDER", "mock")
     monkeypatch.setenv("RSUM_ASR_PROVIDER", "mock")

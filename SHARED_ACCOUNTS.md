@@ -3,7 +3,7 @@
 The summarizer's `app/accounts.py` has no summarizer-specific code, so the slide maker and the WhatsApp
 assistant can use the same file (copy it, or import it) and share logins, API keys and plans.
 
-- **Same database:** every tool sets `RADIXYN_ACCOUNTS_DB=/srv/radixyn/accounts.db`.
+- **Same database:** every tool sets `MONGODB_URI` and `RADIXYN_ACCOUNTS_DB=radixyn_accounts` (a MongoDB database).
   Tables: `users` (email, scrypt password hash, plan, plan_until, plan_source), `api_keys` (sha256 of key),
   `usage` (user, tool, month, metric, amount), `billing_events` (Paddle/Gumroad, de-duplicated).
 - **Same secret:** every tool sets the same `RADIXYN_SECRET`. A sign-in token is

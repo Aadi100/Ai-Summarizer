@@ -13,8 +13,8 @@ def test_daily_budget_blocks_ai(svc, pdf):
     fid = svc.upload(u, "c.pdf", pdf.open("rb"), "auto", "en", [])["file"]["id"]
     drain(svc)
     svc.s.daily_ai_budget = 0.5
-    svc.db.run("INSERT INTO outputs(file_id,fmt,lang,content,cost,created) VALUES(?,?,?,?,?,?)",
-               (fid, "short", "ur", "{}", 0.6, time.time()))
+    svc.db["outputs"].insert_one({"file_id": fid, "fmt": "short", "lang": "ur", "content": {}, "cost": 0.6,
+                                  "created": time.time()})
     assert svc.spend_today() == pytest.approx(0.6)
     with pytest.raises(UserError) as e:
         svc.request_output(u, fid, "notes", "en")

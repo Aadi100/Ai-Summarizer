@@ -44,7 +44,9 @@ python -m pytest -q tests 2>/dev/null || (pip install -r requirements-dev.txt &&
   `RSUM_LLM_MODEL_PRO=deepseek-v4-pro` gives Max-plan users better writing at about 3 times the price.
 - `RADIXYN_SECRET`: a long random string. Make one with
   `python3 -c "import secrets;print(secrets.token_hex(32))"`.
-- `RADIXYN_ACCOUNTS_DB=/srv/radixyn/accounts.db`: put the **same** value and the same secret in the slide
+- `MONGODB_URI`: your MongoDB server (`mongodb://localhost:27017`) or an Atlas string (`mongodb+srv://...`).
+  `RSUM_MONGO_DB` is the app's database name.
+- `RADIXYN_ACCOUNTS_DB=radixyn_accounts` (a MongoDB database name): put the **same** value and the same secret in the slide
   maker and WhatsApp assistant so one Radixyn account and one plan work in all three
   (details in SHARED_ACCOUNTS.md).
 - `RSUM_DAILY_AI_BUDGET=0.50`: once the day's AI spend reaches 50 cents, new summaries and chat answers
@@ -72,8 +74,6 @@ sudo systemctl reload caddy
 ```
 
 Point a DNS A record for `notes.radixyn.com` to the server first. Check: `curl https://notes.radixyn.com/api/health`.
-
-Docker instead: `docker build -t radixyn-notes . && docker run -d -p 8010:8010 --env-file .env -v rnotes:/data radixyn-notes`.
 
 ## 4. Measure your CPU (5 minutes)
 
@@ -128,6 +128,6 @@ with `RSUM_PLANS_JSON`.
 
 - Logs: `journalctl -u radixyn-notes -f`.
 - Data: `/srv/radixyn/summarizer` (database, uploads). Uploads are deleted after 30 days (`RSUM_KEEP_DAYS`).
-  Back up `/srv/radixyn/accounts.db` and `summarizer.db`.
+  Back up the MongoDB databases (`mongodump`).
 - Scanned PDFs: `sudo apt install -y tesseract-ocr tesseract-ocr-urd poppler-utils` turns on OCR.
 - Disk: an hour of uploaded video is often 0.5-1.5 GB; 200 GB holds a lot, but watch it with `df -h`.
