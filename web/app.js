@@ -113,7 +113,8 @@ const FMT = {
 };
 let NOTE_LANGS = {}, SOURCE_NAMES = {};
 const KIND_ICON = { video: "film", audio: "audio-lines", doc: "file-text" };
-const TYPES = ".mp3,.wav,.m4a,.aac,.ogg,.opus,.flac,.amr,.wma,.mp4,.mkv,.mov,.webm,.avi,.m4v,.pdf,.docx,.pptx,.txt,.md,.srt,.vtt";
+const TYPES = ".mp3,.wav,.m4a,.aac,.ogg,.opus,.flac,.amr,.wma,.mp4,.mkv,.mov,.webm,.avi,.m4v,.pdf,.docx,.pptx,.txt,.md,.srt,.vtt,.jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff";
+const IMG = /\.(jpe?g|png|webp|bmp|tiff?)$/i;
 
 const state = { opts: null, me: null, file: null, tab: null, lang: null, poll: null, quiz: {}, shared: null, uploads: [] };
 const stopPoll = () => { if (state.poll) clearInterval(state.poll); state.poll = null; };
@@ -337,10 +338,11 @@ async function viewLibrary() {
     <div class="page-head"><div><h1>${t("Library")}</h1><p>${t("Your lectures, recordings and documents.")}</p></div></div>
     <section class="card upload" aria-label="Upload">
       <label class="dropzone" id="drop" for="fileInput">
-        <input id="fileInput" type="file" accept="${TYPES}" class="sr-only">
+        <input id="fileInput" type="file" accept="${TYPES}" multiple class="sr-only">
         <div class="dz-icon">${icon("upload", "icon-lg")}</div>
         <strong>${t("Drop a file here, or choose one")}</strong>
         <div class="types">${t("Video, audio, PDF, Word, PowerPoint, text or subtitles · up to {n} MB on your plan", { n: state.me.plan.max_file_mb })}</div>
+        <div class="types">${t("Photos of notes and pages work too. Pick several to make one document.")}</div>
       </label>
       <div class="upload-opts">
         <div class="field"><label class="label" for="srcLang">${t("The file is in")}</label><select class="select" id="srcLang">
@@ -363,8 +365,8 @@ async function viewLibrary() {
   const drop = $("#drop");
   ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
   ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove("over")));
-  drop.addEventListener("drop", (e) => { e.preventDefault(); [...e.dataTransfer.files].slice(0, 3).forEach(upload); });
-  $("#fileInput").onchange = (e) => { [...e.target.files].slice(0, 3).forEach(upload); e.target.value = ""; };
+  drop.addEventListener("drop", (e) => { e.preventDefault(); pick(e.dataTransfer.files); });
+  $("#fileInput").onchange = (e) => { pick(e.target.files); e.target.value = ""; };
   $("#outLang").onchange = (e) => localStorage.setItem("outLang", e.target.value);
   $("#fmtChips").onchange = () => localStorage.setItem("formats", JSON.stringify($$("#fmtChips input:checked").map((i) => i.value)));
   $("#q").oninput = renderFiles; $("#kindFilter").onchange = renderFiles;
@@ -424,19 +426,28 @@ function renderUploads() {
 function kindOf(name) {
   const ext = name.split(".").pop().toLowerCase();
   if (["mp4", "mkv", "mov", "webm", "avi", "m4v", "mpeg", "mpg", "wmv", "flv", "ts"].includes(ext)) return "video";
-  if (["pdf", "docx", "pptx", "txt", "md", "srt", "vtt"].includes(ext)) return "doc";
+  if (["pdf", "docx", "pptx", "txt", "md", "srt", "vtt", "jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff"].includes(ext)) return "doc";
   return "audio";
 }
 
-function upload(file) {
+// photos picked together become one document; other files upload one by one
+function pick(list) {
+  const all = [...list], photos = all.filter((f) => IMG.test(f.name)), rest = all.filter((f) => !IMG.test(f.name));
+  if (photos.length) upload(photos.slice(0, 40));
+  rest.slice(0, 3).forEach((f) => upload(f));
+}
+function upload(files) {
+  files = [].concat(files);
   const maxB = state.me.plan.max_file_mb * 1048576;
-  if (file.size > maxB) { toast(t("{f} is bigger than your plan's {n} MB limit.", { f: file.name, n: state.me.plan.max_file_mb }), "error"); return; }
+  const big = files.find((f) => f.size > maxB);
+  if (big) { toast(t("{f} is bigger than your plan's {n} MB limit.", { f: big.name, n: state.me.plan.max_file_mb }), "error"); return; }
+  const file = { name: files.length > 1 ? `${files[0].name} +${files.length - 1}` : files[0].name };
   const fd = new FormData();
-  fd.append("file", file);
+  files.forEach((f) => fd.append("file", f));
   fd.append("source_lang", $("#srcLang").value);
   fd.append("out_lang", $("#outLang").value);
   fd.append("formats", $$("#fmtChips input:checked").map((i) => i.value).join(","));
-  const item = { name: file.name, kind: kindOf(file.name), pct: 0 };
+  const item = { name: file.name, kind: kindOf(files[0].name), pct: 0 };
   state.uploads.push(item); renderUploads();
   const xhr = new XMLHttpRequest();
   xhr.upload.onprogress = (e) => { if (e.lengthComputable) { item.pct = Math.round((100 * e.loaded) / e.total); renderUploads(); } };

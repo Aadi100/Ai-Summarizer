@@ -99,6 +99,17 @@ class Service:
                                                                                   "ai_actions")}
 
     # ---- upload ---------------------------------------------------------------------------
+    def upload_photos(self, user: dict, items: list, source_lang: str = "auto", out_lang: str = "en",
+                      formats: list[str] | None = None) -> dict:
+        """One or several photos become one scanned PDF (one page per photo), read with OCR like any scan."""
+        try:
+            name, pdf = ingest.photos_to_pdf(items)
+        except ingest.IngestError as e:
+            raise UserError(str(e))
+        if not ingest.ocr_available():
+            raise UserError("Photos need text recognition (OCR), which isn't set up on the server yet.", 503)
+        return self.upload(user, name, pdf, source_lang, out_lang, formats)
+
     def upload(self, user: dict, filename: str, stream: BinaryIO, source_lang: str = "auto", out_lang: str = "en",
                formats: list[str] | None = None) -> dict:
         lim = limits(user["effective_plan"])
@@ -203,7 +214,8 @@ class Service:
                 if pages and empty / pages > 0.5:
                     progress(0.2, "Reading scanned pages")
                     # pages that already have real text keep it; only the scanned pages are read with OCR
-                    ocr = ingest.ocr_pdf(path, skip_pages={s["page"] for s in segs},
+                    ocr = ingest.ocr_pdf(path, lang=ingest.ocr_lang(f["source_lang"]),
+                                         skip_pages={s["page"] for s in segs},
                                          progress=lambda fr: progress(0.2 + 0.6 * fr, "Reading scanned pages"))
                     if ocr:
                         segs = sorted(segs + ocr, key=lambda s: s["page"])

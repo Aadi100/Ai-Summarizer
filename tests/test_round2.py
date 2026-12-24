@@ -241,3 +241,62 @@ def test_chat_reads_whole_file_for_wide_requests():
     narrow = Summarizer(Mock()).chat("what is topic 3?", "en", segs, [], title="t")
     wide = Summarizer(Mock()).chat("make a table of every topic", "en", segs, [], title="t")
     assert narrow["mode"] == "search" and wide["mode"] == "full"
+
+
+def _photo(tmp_path, name, size=(800, 600), mode="RGB", fmt="JPEG"):
+    from PIL import Image, ImageDraw
+    im = Image.new(mode, size, "white" if mode == "RGB" else (255, 255, 255, 255))
+    ImageDraw.Draw(im).text((40, 40), "Osmosis is the movement of water", fill="black")
+    p = tmp_path / name
+    im.save(p, fmt)
+    return p
+
+
+def test_photos_become_one_pdf(tmp_path):
+    import io
+    import pypdfium2 as pdfium
+    from app import ingest
+    a, b = _photo(tmp_path, "IMG_1.jpg"), _photo(tmp_path, "IMG_2.png", (3000, 2000), "RGBA", "PNG")
+    name, pdf = ingest.photos_to_pdf([(a.name, a.open("rb")), (b.name, b.open("rb"))])
+    assert name == "IMG_1 (+1 photos).pdf"
+    doc = pdfium.PdfDocument(pdf.read())
+    assert len(doc) == 2
+    assert ingest.photos_to_pdf([(a.name, a.open("rb"))])[0] == "IMG_1.pdf"
+    with pytest.raises(ingest.IngestError):
+        ingest.photos_to_pdf([("x.jpg", io.BytesIO(b"not an image"))])
+    with pytest.raises(ingest.IngestError):
+        ingest.photos_to_pdf([(a.name, a.open("rb"))] * 41)
+
+
+def test_upload_photos_through_the_api(svc, pdf, tmp_path, monkeypatch):
+    from app import ingest
+    from app.main import create_app
+    monkeypatch.setattr(ingest, "ocr_available", lambda: True)
+    monkeypatch.setattr(ingest, "ocr_pdf", lambda *a, **k: [{"page": 1, "start": None, "end": None,
+                                                             "text": "Photographed note about osmosis in plants."}])
+    c = TestClient(create_app(svc))
+    tok = c.post("/api/auth/signup", json={"email": "ph@x.com", "password": "password1"}).json()["token"]
+    h = {"Authorization": f"Bearer {tok}"}
+    a, b = _photo(tmp_path, "n1.jpg"), _photo(tmp_path, "n2.jpg")
+    r = c.post("/api/files", headers=h, data={"formats": ""},
+               files=[("file", (a.name, a.open("rb"), "image/jpeg")), ("file", (b.name, b.open("rb"), "image/jpeg"))])
+    assert r.status_code == 200, r.text
+    fid = r.json()["file"]["id"]
+    drain(svc)
+    info = c.get(f"/api/files/{fid}", headers=h).json()
+    assert info["status"] == "ready" and info["name"] == "n1 (+1 photos).pdf" and info["pages"] == 2
+    assert "osmosis" in " ".join(s["text"] for s in info["transcript"]["segments"])
+    mixed = c.post("/api/files", headers=h, files=[("file", (a.name, a.open("rb"), "image/jpeg")),
+                                                    ("file", ("c.pdf", pdf.open("rb"), "application/pdf"))])
+    assert mixed.status_code == 400
+    monkeypatch.setattr(ingest, "ocr_available", lambda: False)
+    nope = c.post("/api/files", headers=h, files=[("file", (a.name, a.open("rb"), "image/jpeg"))])
+    assert nope.status_code == 503 and "OCR" in nope.json()["error"]
+
+
+def test_ocr_language_follows_the_file(monkeypatch):
+    from app import ingest
+    monkeypatch.setattr(ingest, "_installed_ocr_langs", lambda: frozenset({"eng", "urd"}))
+    assert ingest.ocr_lang("en") == "eng" and ingest.ocr_lang("auto") == "eng+urd" and ingest.ocr_lang("ar") == "eng"
+    monkeypatch.setattr(ingest, "_installed_ocr_langs", lambda: frozenset())
+    assert ingest.ocr_lang("ur") == "urd+eng"

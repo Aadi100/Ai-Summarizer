@@ -4,6 +4,8 @@ Only files the user uploads are processed. There is no downloading from links on
 """
 from __future__ import annotations
 
+import functools
+import io
 import json
 import os
 import re
@@ -14,6 +16,7 @@ from pathlib import Path
 
 AUDIO_EXT = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".flac", ".wma", ".amr", ".3gp", ".weba"}
 VIDEO_EXT = {".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v", ".mpeg", ".mpg", ".wmv", ".flv", ".ts"}
+IMG_EXT = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
 DOC_EXT = {".pdf", ".docx", ".txt", ".md", ".srt", ".vtt", ".pptx"}
 
 # Leading bytes for a light sanity check (extension alone is easy to fake).
@@ -200,6 +203,67 @@ def read_text_file(path: Path, ext: str) -> tuple[list[dict], int]:
         chars += len(s["text"])
         segs.append(s)
     return segs, max(1, chars // 3000 + 1)
+
+
+def photos_to_pdf(items: list, max_photos: int = 40, max_photo_mb: int = 30) -> tuple[str, io.BytesIO]:
+    """Photos of notes, board or book pages -> one multi-page PDF of cleaned-up grayscale pages, which then goes
+    through the same OCR path as any scanned PDF. items: [(filename, binary stream)]."""
+    from PIL import Image, ImageOps, UnidentifiedImageError
+
+    if not items:
+        raise IngestError("No photos were sent.")
+    if len(items) > max_photos:
+        raise IngestError(f"Send up to {max_photos} photos at a time.")
+    pages = []
+    for fname, stream in items:
+        shown = Path(fname).name
+        stream.seek(0, 2)
+        if stream.tell() > max_photo_mb * 1048576:
+            raise IngestError(f"The photo {shown} is bigger than {max_photo_mb} MB.")
+        stream.seek(0)
+        try:
+            im = Image.open(stream)
+            im.load()
+            im = ImageOps.exif_transpose(im)                  # phones store the rotation in the file, not the pixels
+            if im.mode in ("RGBA", "LA", "P"):
+                bg = Image.new("RGB", im.size, "white")
+                bg.paste(im.convert("RGBA"), mask=im.convert("RGBA").split()[-1])
+                im = bg
+            im = ImageOps.autocontrast(im.convert("L"), cutoff=1)
+        except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as e:
+            raise IngestError(f"Couldn't read the photo {shown}. Use JPG, PNG or WebP.") from e
+        # about 300 dpi on an A4-wide page: sharper than a small screenshot, lighter than a 12-megapixel photo
+        scale = min(3.0, 2480 / im.width)
+        if abs(scale - 1) > 0.05:
+            im = im.resize((max(1, round(im.width * scale)), max(1, round(im.height * scale))), Image.LANCZOS)
+        pages.append(im)
+    out = io.BytesIO()
+    pages[0].save(out, "PDF", save_all=True, append_images=pages[1:], resolution=300.0, quality=90)
+    out.seek(0)
+    stem = Path(items[0][0]).stem[:80] or "Photos"
+    return (f"{stem}.pdf" if len(pages) == 1 else f"{stem} (+{len(pages) - 1} photos).pdf"), out
+
+
+@functools.lru_cache(maxsize=1)
+def _installed_ocr_langs() -> frozenset:
+    try:
+        r = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True, timeout=20)
+        return frozenset(x.strip() for x in r.stdout.splitlines()[1:] if x.strip())
+    except (OSError, subprocess.SubprocessError):
+        return frozenset()
+
+
+OCR_LANG = {"en": "eng", "ur": "urd+eng", "ar": "ara+eng", "hi": "hin+eng", "bn": "ben+eng", "fa": "fas+eng",
+            "es": "spa", "fr": "fra", "pt": "por", "id": "ind", "tr": "tur", "de": "deu", "ru": "rus"}
+
+
+def ocr_lang(source_lang: str = "auto") -> str:
+    """Tesseract language string for what the user said the file is in, limited to the languages installed.
+    English-only files are read with just English (faster and more accurate than English plus Urdu)."""
+    have = _installed_ocr_langs()
+    want = OCR_LANG.get(source_lang, "eng+urd")
+    parts = [p for p in want.split("+") if not have or p in have]
+    return "+".join(parts) or "eng"
 
 
 def ocr_available() -> bool:

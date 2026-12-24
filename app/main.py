@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .accounts import AuthError, LimitError
+from .ingest import IMG_EXT
 from .plans import PLANS, TOOL, limits
 from .service import Service, UserError
 from .summarize import FORMATS, LANG_NAMES, SOURCE_NAMES
@@ -143,10 +144,15 @@ def create_app(svc: Service | None = None) -> FastAPI:
                 "plans": PLANS}
 
     @app.post("/api/files")
-    def upload(file: UploadFile = File(...), source_lang: str = Form("auto"), out_lang: str = Form("en"),
+    def upload(file: list[UploadFile] = File(...), source_lang: str = Form("auto"), out_lang: str = Form("en"),
                formats: str = Form("short,notes"), u: dict = Depends(user)):
         fl = [x.strip() for x in formats.split(",") if x.strip()]
-        return S().upload(u, file.filename or "file", file.file, source_lang, out_lang, fl)
+        photos = [f for f in file if Path(f.filename or "").suffix.lower() in IMG_EXT]
+        if photos and len(photos) == len(file):
+            return S().upload_photos(u, [(f.filename or "photo", f.file) for f in photos], source_lang, out_lang, fl)
+        if len(file) != 1:
+            raise UserError("Send photos together, or other files one at a time.")
+        return S().upload(u, file[0].filename or "file", file[0].file, source_lang, out_lang, fl)
 
     @app.get("/api/files")
     def files(u: dict = Depends(user)):
