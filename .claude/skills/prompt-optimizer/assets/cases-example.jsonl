@@ -1,0 +1,3 @@
+{"id": "billing", "vars": {"email": "I was charged twice this month."}, "checks": {"one_of": ["billing", "technical", "account", "other"], "equals": "billing"}}
+{"id": "tech", "vars": {"email": "Uploads fail with error 500 since yesterday."}, "checks": {"one_of": ["billing", "technical", "account", "other"]}}
+{"id": "edge", "vars": {"email": "Can I pay by invoice and also reset my 2FA?"}, "checks": {"one_of": ["billing", "technical", "account", "other"]}}
