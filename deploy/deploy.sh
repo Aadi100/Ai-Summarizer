@@ -26,9 +26,11 @@ health() {
 
 case "${1:-deploy}" in
   deploy)
-    command -v ffmpeg >/dev/null && command -v git >/dev/null && python3 -c "import venv" 2>/dev/null || {
-      echo ">> installing python3-venv, ffmpeg, git (needs sudo)"
-      sudo apt-get update -y && sudo apt-get install -y python3-venv ffmpeg git curl
+    command -v ffmpeg >/dev/null && command -v git >/dev/null && command -v tesseract >/dev/null \
+      && command -v pdftoppm >/dev/null && python3 -c "import venv" 2>/dev/null || {
+      echo ">> installing python3-venv, ffmpeg, git and OCR tools for scanned PDFs (needs sudo)"
+      sudo apt-get update -y && sudo apt-get install -y python3-venv ffmpeg git curl \
+        tesseract-ocr tesseract-ocr-eng tesseract-ocr-urd poppler-utils
     }
     if [ -d .git ]; then echo ">> git pull"; git pull --ff-only; fi
     [ -d .venv ] || python3 -m venv .venv

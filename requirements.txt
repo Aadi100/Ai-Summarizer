@@ -10,3 +10,7 @@ reportlab>=4.4           # PDF export
 arabic-reshaper>=3.0     # Urdu letter shaping in PDFs
 python-bidi>=0.4         # right-to-left order in PDFs
 uharfbuzz>=0.40          # joins Hindi and Bengali letters in PDFs
+
+# System packages (not pip). Install with apt; deploy/deploy.sh does this for you:
+#   sudo apt install -y ffmpeg tesseract-ocr tesseract-ocr-eng tesseract-ocr-urd poppler-utils
+# ffmpeg = audio/video, tesseract + poppler = OCR for scanned PDFs (optional)
